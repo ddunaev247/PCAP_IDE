@@ -68,6 +68,12 @@ class PcapIdeHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(data)
             return
 
+        if parsed.path == "/api/initial-file":
+            self.send_response(204)
+            self._send_security_headers()
+            self.end_headers()
+            return
+
         if parsed.path == "/api/pick-file":
             try:
                 fpath = pick_file_dialog()

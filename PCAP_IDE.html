@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NMF5eM01KtPDN5YMRFHOVZ6UOd5V06O+vG5OP+AFpmE='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OzOA5T7c/GAkr1p0898GKIxyIRUTuOCTu0IdeUVtCzs='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none';">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -2904,6 +2904,13 @@ function initApp() {
     };
     if ($("btnServerPick")) $("btnServerPick").addEventListener("click", pickViaServer);
     if ($("btnServerPickDrop")) $("btnServerPickDrop").addEventListener("click", pickViaServer);
+    fetch("/api/initial-file", { cache: "no-store" }).then(async res => {
+      if (res.status === 200) {
+        const fname = decodeURIComponent(res.headers.get("X-File-Name") || "dump.pcap");
+        const ab = await res.arrayBuffer();
+        await loadBufferDirect(ab, fname, ab.byteLength);
+      }
+    }).catch(() => {});
   }
 
   window.addEventListener("dragenter", e => {
