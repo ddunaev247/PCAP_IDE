@@ -59,9 +59,9 @@
 
 ## Быстрый старт
 
-1. **Онлайн (GitHub Pages):** откройте `https://ddunaev247.github.io/PCAP_IDE/` (вся обработка остаётся на стороне браузера в RAM).
-2. **Автономный HTML-файл:** скачайте [`PCAP_IDE.html`](PCAP_IDE.html) и откройте двойным кликом в браузере (Chrome, Edge, Firefox).
-3. **Если корпоративная политика браузера (DLP) блокирует выбор `.pcap`/`.cap` с `file://`:**
-   - **Через Java-клиент (без сторонних библиотек, JDK 8+):** запустите [`run_java.bat`](run_java.bat) (можно прямо перетащить `.pcap`/`.cap` файл на `run_java.bat`, либо нажать **«🖥️ Через сервер»** в открывшемся окне). Исходник: [`java/PcapIdeApp.java`](java/PcapIdeApp.java).
-   - **Через Python-сервер:** запустите [`run.bat`](run.bat) (`python server.py`, без сторонних библиотек) и нажмите **«🖥️ Через сервер»**.
-   - **Через буфер обмена:** нажмите **«📋 Вставить Base64 / Hex»** прямо в `PCAP_IDE.html` (например: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("dump.pcap")) | Set-Clipboard`).
+1. **Автономное Java Desktop-приложение (без браузера, обходит любые ограничения Chrome/DLP):**
+   - Запустите [`run_desktop.bat`](run_desktop.bat) (скомпилирует и откроет оконное приложение на Java Swing — поддерживается Drag & Drop и перетаскивание дампа прямо на `.bat` файл).
+   - Либо соберите единый [`PCAP_IDE.jar`](build_jar.bat) через `build_jar.bat` и открывайте двойным кликом.
+   - Исходники: [`java/PcapIdeDesktop.java`](java/PcapIdeDesktop.java), [`java/CaptureParser.java`](java/CaptureParser.java), [`java/SmscAnalyzer.java`](java/SmscAnalyzer.java), [`java/ErrorDictionary.java`](java/ErrorDictionary.java).
+2. **Онлайн-версия (GitHub Pages):** `https://ddunaev247.github.io/PCAP_IDE/`
+3. **Однофайловая HTML-версия:** [`PCAP_IDE.html`](PCAP_IDE.html) (или через [`run_java.bat`](run_java.bat) / [`run.bat`](run.bat)).
