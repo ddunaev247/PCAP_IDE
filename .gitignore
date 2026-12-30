@@ -1,0 +1,6 @@
+*.pcap
+*.pcapng
+*.cap
+*.dmp
+.DS_Store
+Thumbs.db

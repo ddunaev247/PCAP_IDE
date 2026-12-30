@@ -1,0 +1,2557 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none';">
+<meta http-equiv="Cache-Control" content="no-store">
+<meta name="referrer" content="no-referrer">
+<title>PCAP IDE — SMSC &amp; SS7 Inspector</title>
+<style>
+:root[data-theme="dark"] {
+  --bg-canvas: #111318;
+  --bg-surface: #171a21;
+  --bg-elevated: #1e222b;
+  --bg-hover: #252a35;
+  --bg-selected: #1e324d;
+  --bg-code: #0d0f14;
+  --border: #2a303c;
+  --border-strong: #3a4252;
+  --text: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent: #3b82f6;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+  --ok: #22c55e;
+  --ok-soft: rgba(34, 197, 94, 0.12);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --err: #ef4444;
+  --err-soft: rgba(239, 68, 68, 0.15);
+  --alpha: #a78bfa;
+  --alpha-soft: rgba(167, 139, 250, 0.14);
+  --hl-bg: #fde047;
+  --hl-fg: #0f172a;
+}
+
+:root[data-theme="light"] {
+  --bg-canvas: #f4f6f9;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f8fafc;
+  --bg-hover: #f1f5f9;
+  --bg-selected: #e0edff;
+  --bg-code: #f8fafc;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --accent: #2563eb;
+  --accent-soft: rgba(37, 99, 235, 0.10);
+  --ok: #16a34a;
+  --ok-soft: rgba(22, 163, 74, 0.10);
+  --warn: #d97706;
+  --warn-soft: rgba(217, 119, 6, 0.12);
+  --err: #dc2626;
+  --err-soft: rgba(220, 38, 38, 0.11);
+  --alpha: #7c3aed;
+  --alpha-soft: rgba(124, 58, 237, 0.10);
+  --hl-bg: #fef08a;
+  --hl-fg: #0f172a;
+}
+
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%; width: 100%; overflow: hidden;
+  background: var(--bg-canvas); color: var(--text);
+  font-family: var(--font-sans); font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+
+.app { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+
+/* Header */
+.header {
+  height: 48px; min-height: 48px;
+  background: var(--bg-surface); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 14px; gap: 12px;
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; letter-spacing: -0.01em; white-space: nowrap; }
+.brand-mark {
+  background: var(--accent); color: #fff;
+  padding: 3px 8px; border-radius: 5px; font-size: 11px; font-weight: 700; letter-spacing: 0.4px;
+}
+.header-meta { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 12px; overflow: hidden; }
+.meta-pill {
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  padding: 3px 9px; border-radius: 5px; white-space: nowrap;
+  font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+.btn {
+  background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border);
+  padding: 6px 11px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 6px; transition: background 0.12s, border-color 0.12s; white-space: nowrap;
+}
+.btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary:hover { filter: brightness(1.08); }
+.btn-danger { color: var(--err); }
+.btn-danger:hover { background: var(--err-soft); border-color: var(--err); }
+.btn-sm { padding: 3px 8px; font-size: 11px; }
+
+/* Workspace */
+.workspace { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+
+/* Sidebar */
+.sidebar {
+  width: 288px; min-width: 250px; max-width: 340px;
+  background: var(--bg-surface); border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow-y: auto; padding: 12px; gap: 12px;
+}
+.side-block {
+  display: flex; flex-direction: column; gap: 8px;
+  padding-bottom: 12px; border-bottom: 1px solid var(--border);
+}
+.side-block:last-child { border-bottom: none; padding-bottom: 0; }
+.side-title {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;
+  color: var(--text-secondary); display: flex; align-items: center; justify-content: space-between;
+}
+.side-links { display: flex; gap: 6px; }
+.link-btn {
+  background: none; border: none; color: var(--accent); cursor: pointer; font-size: 11px; font-weight: 500; padding: 1px 3px;
+}
+.link-btn:hover { text-decoration: underline; }
+
+/* Protocol list */
+.proto-list { display: flex; flex-direction: column; gap: 2px; max-height: 195px; overflow-y: auto; }
+.proto-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 6px; border-radius: 5px; cursor: pointer; user-select: none;
+}
+.proto-item:hover { background: var(--bg-hover); }
+.proto-item label { display: flex; align-items: center; gap: 8px; cursor: pointer; flex: 1; font-size: 12px; font-weight: 500; }
+.proto-item input { accent-color: var(--accent); width: 14px; height: 14px; cursor: pointer; }
+.proto-count {
+  font-family: var(--font-mono); font-size: 11px; color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Inputs */
+.field-group { display: flex; flex-direction: column; gap: 4px; }
+.field-label { font-size: 11.5px; color: var(--text-secondary); display: flex; justify-content: space-between; align-items: center; }
+.hl-label { display: flex; align-items: center; gap: 4px; cursor: pointer; font-size: 11px; color: var(--text-muted); }
+.hl-label input { accent-color: var(--accent); cursor: pointer; }
+.input {
+  width: 100%; background: var(--bg-canvas); border: 1px solid var(--border); color: var(--text);
+  padding: 6px 9px; border-radius: 6px; font-size: 12px; font-family: var(--font-mono);
+  outline: none; transition: border-color 0.15s;
+}
+.input:focus { border-color: var(--accent); }
+.input::placeholder { color: var(--text-muted); font-family: var(--font-sans); }
+
+.check-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); cursor: pointer; user-select: none; padding: 2px 0; }
+.check-row input { accent-color: var(--accent); width: 14px; height: 14px; cursor: pointer; }
+
+.delay-presets { display: flex; gap: 4px; margin-top: 2px; }
+.preset-btn {
+  flex: 1; background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-secondary);
+  border-radius: 4px; padding: 3px 0; font-size: 11px; font-family: var(--font-mono); cursor: pointer;
+}
+.preset-btn:hover { border-color: var(--border-strong); color: var(--text); }
+.preset-btn.active { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); font-weight: 600; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 4px; max-height: 105px; overflow-y: auto; }
+.chip {
+  font-family: var(--font-mono); font-size: 11px; padding: 2px 7px; border-radius: 4px;
+  background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-secondary);
+  cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.chip:hover { border-color: var(--accent); color: var(--text); }
+.chip.alpha { color: var(--alpha); border-color: rgba(167, 139, 250, 0.35); }
+.chip.err { color: var(--err); border-color: rgba(239, 68, 68, 0.35); }
+
+/* Main Content */
+.content { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.tabs-bar {
+  height: 40px; min-height: 40px;
+  background: var(--bg-surface); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 14px;
+}
+.tabs { display: flex; gap: 4px; height: 100%; align-items: flex-end; }
+.tab {
+  padding: 8px 14px; cursor: pointer; font-size: 12.5px; font-weight: 500;
+  color: var(--text-secondary); border-bottom: 2px solid transparent;
+  display: flex; align-items: center; gap: 6px; transition: color 0.12s;
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.tab-badge {
+  background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-secondary);
+  padding: 0 6px; border-radius: 10px; font-size: 10.5px; font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+}
+.tab-badge.alert { background: var(--err-soft); border-color: rgba(239, 68, 68, 0.35); color: var(--err); }
+
+.filter-summary { font-size: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+
+.tab-panel { flex: 1; display: none; flex-direction: column; min-height: 0; overflow: hidden; }
+.tab-panel.active { display: flex; }
+
+/* Dropzone */
+.dropzone {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; padding: 36px; text-align: center; border: 1.5px dashed var(--border-strong);
+  margin: 24px; border-radius: 12px; background: var(--bg-surface); transition: border-color 0.2s, background 0.2s;
+}
+.dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
+.dropzone h2 { font-size: 18px; font-weight: 600; }
+.dropzone p { color: var(--text-secondary); max-width: 560px; line-height: 1.55; }
+
+/* Virtualized Table — clean, calm, readable */
+.table-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
+.pkt-header, .pkt-row {
+  display: grid;
+  grid-template-columns: 58px 96px 86px 136px 136px 130px 126px 76px 1fr 165px;
+  align-items: center; padding: 0 10px; gap: 8px;
+}
+.pkt-header {
+  height: 30px;
+  background: var(--bg-elevated); border-bottom: 1px solid var(--border);
+  font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.3px;
+  user-select: none;
+}
+.pkt-viewport { flex: 1; overflow: auto; position: relative; background: var(--bg-surface); }
+.pkt-spacer { position: relative; width: 100%; }
+.pkt-rows { position: absolute; left: 0; right: 0; top: 0; }
+.pkt-row {
+  height: 29px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums;
+  cursor: pointer; white-space: nowrap;
+}
+.pkt-row:hover { background: var(--bg-hover); }
+.pkt-row.selected { background: var(--bg-selected) !important; box-shadow: inset 3px 0 0 var(--accent); }
+.pkt-row.has-error { background: var(--err-soft); box-shadow: inset 3px 0 0 var(--err); }
+.pkt-row.has-delay { background: var(--warn-soft); box-shadow: inset 3px 0 0 var(--warn); }
+.pkt-row.hl-match { background: rgba(245, 158, 11, 0.12); box-shadow: inset 3px 0 0 var(--warn); }
+.pkt-row.flow-member { background: rgba(59, 130, 246, 0.08); box-shadow: inset 3px 0 0 var(--accent); }
+.flow-pill { display: inline-flex; align-items: center; padding: 0 5px; border-radius: 3px; font-size: 10px; font-weight: 700; margin-right: 5px; font-family: var(--font-mono); }
+.flow-start { background: var(--ok-soft); color: var(--ok); border: 1px solid rgba(34,197,94,0.35); }
+.flow-step { background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(59,130,246,0.3); }
+.flow-end { background: var(--alpha-soft); color: var(--alpha); border: 1px solid rgba(167,139,250,0.35); }
+.flow-end-err { background: var(--err-soft); color: var(--err); border: 1px solid rgba(239,68,68,0.35); }
+
+/* Flow Search & Timeline Tab */
+.flows-layout { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.flows-toolbar { padding: 10px 16px; background: var(--bg-surface); border-bottom: 1px solid var(--border); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.flows-split { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+.flows-list { flex: 1.15; overflow: auto; border-right: 1px solid var(--border); background: var(--bg-surface); }
+.flows-detail { flex: 1; overflow: auto; padding: 16px; background: var(--bg-canvas); display: flex; flex-direction: column; gap: 12px; }
+.flow-item { padding: 10px 14px; border-bottom: 1px solid var(--border); cursor: pointer; display: flex; flex-direction: column; gap: 5px; }
+.flow-item:hover { background: var(--bg-hover); }
+.flow-item.selected { background: var(--bg-selected); box-shadow: inset 3px 0 0 var(--accent); }
+.flow-item-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 12px; }
+.flow-item-sub { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-secondary); }
+.timeline { display: flex; flex-direction: column; gap: 0; position: relative; padding-left: 16px; }
+.timeline::before { content: ""; position: absolute; left: 6px; top: 10px; bottom: 10px; width: 2px; background: var(--border-strong); }
+.tl-step { position: relative; padding: 8px 12px; margin-bottom: 8px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 7px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.tl-step:hover { border-color: var(--accent); }
+.tl-step::before { content: ""; position: absolute; left: -14px; top: 14px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg-canvas); }
+.tl-step.role-start::before { background: var(--ok); }
+.tl-step.role-end::before { background: var(--alpha); }
+.tl-step.role-err::before { background: var(--err); }
+.tl-step-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; }
+.tl-step-meta { font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); display: flex; justify-content: space-between; gap: 8px; }
+.pkt-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Restrained Tags */
+.tag {
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px;
+  font-size: 11px; font-weight: 600; font-family: var(--font-mono);
+  background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-secondary);
+}
+.tag-smpp { color: var(--ok); border-color: rgba(34, 197, 94, 0.3); background: var(--ok-soft); }
+.tag-map { color: var(--accent); border-color: rgba(59, 130, 246, 0.3); background: var(--accent-soft); }
+.tag-alpha { color: var(--alpha); border-color: rgba(167, 139, 250, 0.35); background: var(--alpha-soft); }
+.tag-err { color: var(--err); border-color: rgba(239, 68, 68, 0.35); background: var(--err-soft); }
+.tag-warn { color: var(--warn); border-color: rgba(245, 158, 11, 0.35); background: var(--warn-soft); }
+.tag-ok { color: var(--ok); }
+.tag-part { color: var(--accent); background: var(--accent-soft); border: none; margin-right: 5px; font-size: 10.5px; }
+
+mark.hl { background: var(--hl-bg); color: var(--hl-fg); padding: 0 2px; border-radius: 2px; font-weight: 600; }
+
+/* Bottom Details Split */
+.resizer-h { height: 5px; background: var(--border); cursor: ns-resize; flex-shrink: 0; }
+.resizer-h:hover { background: var(--accent); }
+.details-pane {
+  height: 280px; min-height: 130px; max-height: 65vh;
+  display: flex; flex-direction: column; background: var(--bg-surface);
+}
+.detail-summary-bar {
+  padding: 6px 12px; background: var(--bg-elevated); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  font-size: 12px; min-height: 34px;
+}
+.detail-split { flex: 1; display: flex; min-height: 0; }
+.tree-pane { flex: 1.25; overflow: auto; padding: 10px 12px; border-right: 1px solid var(--border); font-family: var(--font-mono); font-size: 12px; }
+.hex-pane { flex: 1; overflow: auto; padding: 10px 12px; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.55; background: var(--bg-code); }
+
+.tree-node { margin-bottom: 6px; }
+.tree-head {
+  cursor: pointer; padding: 4px 8px; background: var(--bg-elevated); border: 1px solid var(--border);
+  border-radius: 5px; font-weight: 600; display: flex; align-items: center; gap: 6px; user-select: none;
+}
+.tree-head:hover { border-color: var(--border-strong); }
+.tree-body { padding: 4px 0 4px 14px; display: flex; flex-direction: column; gap: 2px; }
+.tree-node.collapsed .tree-body { display: none; }
+.tree-kv { display: flex; gap: 10px; padding: 2px 6px; border-radius: 4px; }
+.tree-kv:hover { background: var(--bg-hover); }
+.tree-k { color: var(--text-secondary); min-width: 175px; }
+.tree-v { color: var(--text); word-break: break-all; }
+.tree-v.err { color: var(--err); font-weight: 600; }
+.tree-v.ok { color: var(--ok); }
+.tree-v.alpha { color: var(--alpha); font-weight: 600; }
+
+.hex-line { display: flex; gap: 12px; white-space: pre; }
+.hex-off { color: var(--text-muted); user-select: none; }
+.hex-bytes { color: var(--accent); }
+.hex-ascii { color: var(--text-secondary); }
+
+/* Diagnostics & Anomalies Tab */
+.diag-wrap { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.kpi-card {
+  background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 12px 14px; display: flex; flex-direction: column; gap: 4px;
+}
+.kpi-label { font-size: 11px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.4px; }
+.kpi-val { font-size: 20px; font-weight: 700; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.kpi-sub { font-size: 11px; color: var(--text-muted); }
+
+.diag-card {
+  background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 14px; display: flex; flex-direction: column; gap: 10px;
+}
+.diag-card.sev-crit { border-left: 4px solid var(--err); }
+.diag-card.sev-warn { border-left: 4px solid var(--warn); }
+.diag-card.sev-info { border-left: 4px solid var(--accent); }
+.diag-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.diag-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.diag-desc { font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; }
+.diag-samples { display: flex; flex-direction: column; gap: 4px; font-family: var(--font-mono); font-size: 11.5px; background: var(--bg-elevated); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); }
+.diag-sample-row { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; cursor: pointer; }
+.diag-sample-row:hover { color: var(--accent); }
+
+/* Reassembly Tab */
+.reasm-wrap { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.sms-card {
+  background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+}
+.sms-card.incomplete { border-left: 3px solid var(--warn); }
+.sms-card.has-err { border-left: 3px solid var(--err); }
+.sms-card-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.sms-card-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 12px; }
+.sms-text-box {
+  background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 6px;
+  padding: 10px; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5;
+  white-space: pre-wrap; word-break: break-word;
+}
+.sms-parts { display: flex; flex-wrap: wrap; gap: 6px; }
+.part-pill {
+  font-family: var(--font-mono); font-size: 11px; padding: 3px 8px; border-radius: 4px;
+  background: var(--bg-elevated); border: 1px solid var(--border); cursor: pointer;
+}
+.part-pill:hover { border-color: var(--accent); }
+.part-pill.missing { border-style: dashed; border-color: var(--warn); color: var(--warn); cursor: default; }
+.part-pill.err { border-color: var(--err); color: var(--err); }
+
+/* Stats Tab */
+.stats-wrap { flex: 1; overflow: auto; padding: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; align-content: start; }
+.stat-card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.stat-card h3 { font-size: 11.5px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; }
+.stat-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 12px; gap: 8px; }
+.stat-row:last-child { border-bottom: none; }
+
+/* Modal */
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none;
+  align-items: center; justify-content: center; z-index: 1000; padding: 20px;
+}
+.modal-backdrop.open { display: flex; }
+.modal {
+  background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: 10px;
+  width: 920px; max-width: 100%; max-height: 85vh; display: flex; flex-direction: column;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+}
+.modal-head { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.modal-body { flex: 1; overflow: auto; padding: 12px 16px; }
+.err-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.err-table th { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); color: var(--text-secondary); font-size: 11px; text-transform: uppercase; position: sticky; top: 0; background: var(--bg-surface); }
+.err-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.err-table tr:hover { background: var(--bg-hover); }
+
+.empty-state { padding: 40px; text-align: center; color: var(--text-muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <div class="brand">
+      <span class="brand-mark">PCAP IDE</span>
+      <span>SMSC &amp; SS7 Inspector</span>
+    </div>
+    <div class="header-meta" id="headerMeta">
+      <span class="meta-pill">Локально в памяти (RAM-Only)</span>
+    </div>
+    <div class="header-actions">
+      <input type="file" id="fileInput" accept=".pcap,.pcapng,.cap,.dmp,*/*" style="display:none">
+      <button class="btn btn-primary" id="btnOpenFile">📂 Открыть дамп</button>
+      <button class="btn" id="btnErrorsModal">📖 Коды ошибок</button>
+      <button class="btn" id="btnThemeToggle" title="Переключить светлую/тёмную тему">🌓 Тема</button>
+      <button class="btn btn-danger" id="btnClearMem" title="Очистить дамп из памяти">🧹 Очистить</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="side-block">
+        <div class="side-title">
+          <span>Протоколы в дампе</span>
+          <span class="side-links">
+            <button class="link-btn" id="btnProtoAll">Все</button>
+            <button class="link-btn" id="btnProtoSmsc">SMSC</button>
+            <button class="link-btn" id="btnProtoNone">Сброс</button>
+          </span>
+        </div>
+        <div class="proto-list" id="protoList">
+          <div style="color:var(--text-muted);font-size:12px;">Откройте файл дампа</div>
+        </div>
+      </div>
+
+      <div class="side-block">
+        <div class="side-title">
+          <span>Фильтры SMSC</span>
+          <button class="link-btn" id="btnResetFilters">Сбросить всё</button>
+        </div>
+
+        <div class="field-group">
+          <div class="field-label">
+            <span>Отправитель (Source)</span>
+            <label class="hl-label"><input type="checkbox" id="hlSrcToggle" checked> Подсветка</label>
+          </div>
+          <input type="text" class="input" id="filterSrc" placeholder="Напр. 37525..., GOLDAPPLEBY" autocomplete="off" spellcheck="false">
+        </div>
+
+        <div class="field-group">
+          <div class="field-label">
+            <span>Получатель (Recipient)</span>
+            <label class="hl-label"><input type="checkbox" id="hlDstToggle" checked> Подсветка</label>
+          </div>
+          <input type="text" class="input" id="filterDst" placeholder="Напр. 79167545562" autocomplete="off" spellcheck="false">
+        </div>
+
+        <div class="field-group">
+          <div class="field-label">
+            <span>Альфа-имя</span>
+            <label class="hl-label"><input type="checkbox" id="hlAlphaToggle" checked> Подсветка</label>
+          </div>
+          <input type="text" class="input" id="filterAlpha" placeholder="Напр. tec-info, MTBANK" autocomplete="off" spellcheck="false">
+          <label class="check-row"><input type="checkbox" id="onlyAlphaCheck"><span>Только с альфа-именем</span></label>
+        </div>
+
+        <div class="field-group">
+          <div class="field-label"><span>Поиск по тексту / IP / коду</span></div>
+          <input type="text" class="input" id="filterText" placeholder="Текст SMS, IP, TID, ошибка..." autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+
+      <div class="side-block">
+        <div class="side-title"><span>Задержки и проблемы</span></div>
+        <div class="field-group">
+          <div class="field-label"><span>Порог задержки (мс)</span></div>
+          <input type="number" class="input" id="delayWarnInput" value="500" min="10" step="50">
+          <div class="delay-presets">
+            <button class="preset-btn" data-ms="200">200</button>
+            <button class="preset-btn active" data-ms="500">500</button>
+            <button class="preset-btn" data-ms="1000">1000</button>
+            <button class="preset-btn" data-ms="3000">3000</button>
+          </div>
+        </div>
+        <label class="check-row"><input type="checkbox" id="onlyDelayedCheck"><span style="color:var(--warn);">Только с задержкой (≥ порога)</span></label>
+        <label class="check-row"><input type="checkbox" id="onlyErrorsCheck"><span style="color:var(--err);">Только с ошибками</span></label>
+        <label class="check-row"><input type="checkbox" id="onlyMultipartCheck"><span>Только составные SMS</span></label>
+      </div>
+
+      <div class="side-block" id="quickChipsSection" style="display:none;">
+        <div class="side-title"><span>Быстрые теги</span></div>
+        <div class="field-label"><span>Альфа-имена:</span></div>
+        <div class="chips" id="alphaChips"></div>
+        <div class="field-label" style="margin-top:4px;"><span>Ошибки:</span></div>
+        <div class="chips" id="errorChips"></div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="content">
+      <div class="tabs-bar">
+        <div class="tabs">
+          <div class="tab active" data-tab="packets">📋 Пакеты <span class="tab-badge" id="badgePackets">0</span></div>
+          <div class="tab" data-tab="flows">🔍 Поиск и цепочки SMS <span class="tab-badge" id="badgeFlows">0</span></div>
+          <div class="tab" data-tab="diagnostics">🩺 Задержки и аномалии <span class="tab-badge" id="badgeDiag">0</span></div>
+          <div class="tab" data-tab="reassembly">🧩 Сборка SMS <span class="tab-badge" id="badgeSms">0</span></div>
+          <div class="tab" data-tab="stats">📊 Статистика</div>
+        </div>
+        <div class="filter-summary" id="filterSummary"></div>
+      </div>
+
+      <!-- Tab 1: Packets -->
+      <div class="tab-panel active" id="tab-packets">
+        <div class="dropzone" id="dropzone">
+          <div style="font-size:38px;">📡</div>
+          <h2>Перетащите дамп (.pcap, .pcapng, .cap) или нажмите «Открыть дамп»</h2>
+          <p>Локальный разбор <b>SMPP</b>, <b>SIGTRAN (SCTP / M3UA / SCCP / TCAP / GSM MAP)</b>, <b>TPDU/UDH</b> и <b>HTTP</b>.<br>
+          Автоматический поиск задержек ответа, задержек маршрутизации фаервола (SRI → MT-FSM), ретраев, таймаутов и кодов ошибок из <b>CDR_IDE</b>.</p>
+          <button class="btn btn-primary" id="btnDropOpen">Выбрать файл с диска</button>
+        </div>
+
+        <div class="table-wrap" id="packetView" style="display:none;">
+          <div class="pkt-header">
+            <div>#</div>
+            <div>Время</div>
+            <div>Протокол</div>
+            <div>Откуда (IP:Port)</div>
+            <div>Куда (IP:Port)</div>
+            <div>Отправитель</div>
+            <div>Получатель</div>
+            <div>Δt (RTT)</div>
+            <div>Операция / Детали</div>
+            <div>Статус</div>
+          </div>
+          <div class="pkt-viewport" id="pktViewport">
+            <div class="pkt-spacer" id="pktSpacer">
+              <div class="pkt-rows" id="pktRows"></div>
+            </div>
+          </div>
+          <div class="resizer-h" id="resizerH"></div>
+          <div class="details-pane" id="detailsPane">
+            <div class="detail-summary-bar" id="detailSummaryBar">
+              <span style="color:var(--text-muted)">Выберите пакет в таблице для просмотра деталей</span>
+            </div>
+            <div class="detail-split">
+              <div class="tree-pane" id="treePane"></div>
+              <div class="hex-pane" id="hexPane"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Message Search & Lifecycle Flows -->
+      <div class="tab-panel" id="tab-flows">
+        <div class="flows-layout">
+          <div class="flows-toolbar">
+            <input type="text" class="input" id="flowSearchInput" placeholder="Поиск SMS: номер получателя, альфа-имя, текст, Message ID, TCAP TID..." style="width:380px;max-width:100%;" autocomplete="off" spellcheck="false">
+            <label class="check-row"><input type="checkbox" id="flowOnlyErr"><span>Только с ошибками</span></label>
+            <label class="check-row"><input type="checkbox" id="flowOnlyDelay"><span>С задержкой</span></label>
+            <label class="check-row"><input type="checkbox" id="flowOnlyIncomplete"><span>Без завершения</span></label>
+            <span id="flowCountInfo" style="margin-left:auto;color:var(--text-secondary);font-size:12px;"></span>
+          </div>
+          <div class="flows-split">
+            <div class="flows-list" id="flowsList">
+              <div class="empty-state">Откройте дамп для поиска сообщений и просмотра их цепочек (Начало → Завершение)</div>
+            </div>
+            <div class="flows-detail" id="flowsDetail">
+              <div class="empty-state">Выберите сообщение слева, чтобы увидеть все его события от начала до завершения</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Diagnostics & Delays -->
+      <div class="tab-panel" id="tab-diagnostics">
+        <div class="diag-wrap" id="diagWrap">
+          <div class="empty-state">Откройте дамп для анализа задержек доставки, фаервола и аномалий SMSC</div>
+        </div>
+      </div>
+
+      <!-- Tab 3: SMS Reassembly -->
+      <div class="tab-panel" id="tab-reassembly">
+        <div class="reasm-wrap" id="reasmWrap">
+          <div class="empty-state">Откройте дамп, чтобы увидеть объединённые составные сообщения</div>
+        </div>
+      </div>
+
+      <!-- Tab 4: Stats -->
+      <div class="tab-panel" id="tab-stats">
+        <div class="stats-wrap" id="statsWrap">
+          <div class="empty-state">Откройте дамп для просмотра статистики</div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Error Dictionary Modal -->
+<div class="modal-backdrop" id="errorsModal">
+  <div class="modal">
+    <div class="modal-head">
+      <strong>📖 Справочник кодов ошибок SMSC, SMPP и GSM MAP (CDR_IDE)</strong>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input type="text" class="input" id="errSearchInput" placeholder="Поиск: 88, THROTTLED, 4367, Absent..." style="width:300px;" autocomplete="off">
+        <button class="btn btn-sm" id="btnCloseModal">✕ Закрыть</button>
+      </div>
+    </div>
+    <div class="modal-body">
+      <table class="err-table">
+        <thead>
+          <tr><th style="width:110px;">Категория</th><th style="width:85px;">Код</th><th style="width:240px;">Символ</th><th>Описание</th></tr>
+        </thead>
+        <tbody id="errTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================================
+ * 1. ERROR DICTIONARIES (Embedded from ddunaev247/CDR_IDE default_schema.json)
+ * ============================================================================ */
+const SMPP_ERRORS = {
+  0: { code: "ESME_ROK", name: "Успешно", desc: "Запрос успешно принят и обработан.", ok: true },
+  1: { code: "ESME_RINVMSGLEN", name: "Недопустимая длина сообщения", desc: "Превышена или неверно указана длина short_message/payload." },
+  2: { code: "ESME_RINVCMDLEN", name: "Недопустимая длина команды", desc: "Длина команды в заголовке PDU не соответствует формату." },
+  3: { code: "ESME_RINVCMDID", name: "Недопустимый ID команды", desc: "Команда не поддерживается или не распознана SMSC." },
+  4: { code: "ESME_RINVBNDSTS", name: "Неверный статус сессии (BIND)", desc: "Команда вызвана в неподходящем состоянии сессии (напр. отправка до bind)." },
+  5: { code: "ESME_RALYBND", name: "Уже авторизован", desc: "Повторная попытка BIND при активной сессии." },
+  6: { code: "ESME_RINVPRTFLG", name: "Неверный приоритет", desc: "Значение приоритета вне диапазона (0-3)." },
+  7: { code: "ESME_RINVREGDLVFLG", name: "Неверный флаг DLR", desc: "Недопустимое значение registered_delivery." },
+  8: { code: "ESME_RSYSERR", name: "Системная ошибка", desc: "Внутренний сбой на стороне SMSC / шлюза." },
+  10: { code: "ESME_RINVSRCADR", name: "Неверный адрес отправителя", desc: "Формат или значение source_addr не соответствует правилам маршрутизации." },
+  11: { code: "ESME_RINVDSTADR", name: "Неверный адрес получателя", desc: "Номер destination_addr некорректен или отсутствует в плане нумерации." },
+  12: { code: "ESME_RINVMSGID", name: "Недопустимый ID сообщения", desc: "Указанный message_id не найден на SMSC." },
+  13: { code: "ESME_RBINDFAIL", name: "Ошибка авторизации (Bind Failed)", desc: "Отказ в установлении сессии BIND со стороны SMSC." },
+  14: { code: "ESME_RINVPASWD", name: "Неверный пароль", desc: "Неверный пароль учетной записи при BIND." },
+  15: { code: "ESME_RINVSYSID", name: "Неверный System ID", desc: "Учетная запись system_id не зарегистрирована." },
+  17: { code: "ESME_RCANCELFAIL", name: "Сбой отмены", desc: "Не удалось отменить сообщение." },
+  19: { code: "ESME_RREPLACEFAIL", name: "Сбой замены", desc: "Не удалось заменить сообщение." },
+  20: { code: "ESME_RMSGQFUL", name: "Очередь переполнена", desc: "Буфер сообщений SMSC переполнен." },
+  21: { code: "ESME_RINVSERTYP", name: "Неверный service_type", desc: "Указанный service_type не поддерживается." },
+  67: { code: "ESME_RINVESMCLASS", name: "Недопустимый esm_class", desc: "Неверные битовые флаги типа сообщения." },
+  69: { code: "ESME_RSUBMITFAIL", name: "Сбой отправки (submit_sm)", desc: "Общий сбой обработки сообщения при отправке." },
+  72: { code: "ESME_RINVSRCTON", name: "Неверный TON отправителя", desc: "Недопустимый Type of Number для source_addr." },
+  73: { code: "ESME_RINVSRCNPI", name: "Неверный NPI отправителя", desc: "Недопустимый NPI для source_addr." },
+  80: { code: "ESME_RINVDSTTON", name: "Неверный TON получателя", desc: "Недопустимый Type of Number для destination_addr." },
+  81: { code: "ESME_RINVDSTNPI", name: "Неверный NPI получателя", desc: "Недопустимый NPI для destination_addr." },
+  88: { code: "ESME_RTHROTTLED", name: "Превышен лимит / Троттлинг", desc: "Превышена разрешенная скорость отправки (TPS)." },
+  97: { code: "ESME_RINVSCHED", name: "Неверное время отложенной доставки", desc: "Некорректный формат времени schedule_delivery_time." },
+  98: { code: "ESME_RINVEXPIRY", name: "Неверный срок жизни", desc: "Некорректный формат периода валидности validity_period." },
+  99: { code: "ESME_RINVDFTMSGID", name: "Шаблон не найден", desc: "Номер предустановленного шаблона sm_default_msg_id не найден." },
+  100: { code: "ESME_RX_T_APPN", name: "Временная ошибка ESME", desc: "ESME Receiver временно не может принять сообщение." },
+  101: { code: "ESME_RX_P_APPN", name: "Постоянная ошибка ESME", desc: "ESME Receiver окончательно отклонил сообщение." },
+  102: { code: "ESME_RX_R_APPN", name: "Отказ приема ESME", desc: "Сообщение отклонено приемником ESME." },
+  103: { code: "ESME_RQUERYFAIL", name: "Сбой запроса статуса (query_sm)", desc: "Не удалось получить информацию о статусе сообщения." },
+  192: { code: "ESME_RINVOPTPARSTREAM", name: "Ошибка TLV параметров", desc: "Нарушен формат TLV в блоке optional параметров." },
+  193: { code: "ESME_ROPTPARNOTALLWD", name: "TLV параметр не разрешен", desc: "TLV параметр недопустим для данного типа PDU." },
+  194: { code: "ESME_RINVPARLEN", name: "Неверная длина TLV параметра", desc: "Длина TLV параметра не соответствует спецификации." },
+  195: { code: "ESME_RMISSINGOPTPARAM", name: "Отсутствует обязательный TLV", desc: "Ожидаемый TLV параметр не был передан." },
+  196: { code: "ESME_RINVOPTPARAMVAL", name: "Недопустимое значение TLV", desc: "Значение поля внутри TLV некорректно." },
+  254: { code: "ESME_RDELIVERYFAILURE", name: "Сбой доставки", desc: "Ошибка доставки сообщения конечному абоненту." },
+  255: { code: "ESME_RUNKNOWNERR", name: "Неизвестная ошибка", desc: "Неклассифицированная ошибка SMPP." },
+  422: { code: "LICENSE_RATE_LIMIT", name: "Лимит по лицензии", desc: "Превышена лицензионная скорость (TPS)." },
+  1057: { code: "ESME_RTIMEOUT", name: "Timeout", desc: "Истекло время ожидания ответа." },
+  1058: { code: "ESME_RLICENSE", name: "License Error", desc: "Превышен лимит SMS/сек или лицензионное ограничение." },
+  1059: { code: "ESME_RCHARGING", name: "Charging Error", desc: "Недостаточно средств или ошибка тарификации." },
+  1107: { code: "ESME_RDESTAPPSCREENING", name: "Dest Screening", desc: "Отклонено скринингом приложения получателя." },
+  1108: { code: "ESME_RSRCAPPSCREENING", name: "Source Screening", desc: "Отклонено скринингом приложения отправителя." },
+  1109: { code: "ESME_RROUTING", name: "No Routing Found", desc: "Не найден маршрут для адреса получателя." },
+  1110: { code: "ESME_RNOACTIVESESSION", name: "No Active Session", desc: "У принимающей стороны нет активной SMPP-сессии." },
+  1114: { code: "ESME_RDESTGLBSCREENING", name: "Dest Global Screening", desc: "Отклонено глобальным скринингом получателя." },
+  1115: { code: "ESME_RSRCGLBSCREENING", name: "Source Global Screening", desc: "Отклонено глобальным скринингом отправителя." },
+  1120: { code: "ESME_RSUBSCRIBERNOTACTIVE", name: "Subscriber Not Active", desc: "Абонент не активен." },
+  1126: { code: "ESME_RNOCONCATSMSPRIVILEGE", name: "No Concat Privilege", desc: "Нет прав на отправку составных SMS." }
+};
+
+const SMPP_MSG_STATES = {
+  0: "SCHEDULED", 1: "ENROUTE", 2: "DELIVERED", 3: "EXPIRED",
+  4: "DELETED", 5: "UNDELIVERABLE", 6: "ACCEPTED", 7: "UNKNOWN", 8: "REJECTED/DELIVERED"
+};
+
+const GSM_MAP_ERRORS = {
+  0: { code: "OK", desc: "Успешно / Без ошибок", ok: true },
+  1: { code: "UnknownSubscriber", desc: "Неизвестный абонент (отсутствует в HLR/VLR)" },
+  2: { code: "UnknownMSC / LicenseExceeded", desc: "Неизвестный MSC / Превышен лимит лицензии" },
+  3: { code: "ChargingFailure", desc: "Ошибка тарификации" },
+  5: { code: "UnidentifiedSubscriber", desc: "Неидентифицированный абонент" },
+  6: { code: "AbsentSubscriberSM", desc: "Абонент недоступен для приема SMS (выключен или вне зоны)" },
+  9: { code: "IllegalSubscriber", desc: "Нелегитимный абонент" },
+  10: { code: "BearerServiceNotProvisioned", desc: "Услуга передачи данных не подключена" },
+  11: { code: "TeleserviceNotProvisioned", desc: "Услуга SMS не подключена абоненту" },
+  12: { code: "IllegalEquipment", desc: "Недопустимое оборудование / IMEI" },
+  13: { code: "CallBarred", desc: "Доставка запрещена / Вызовы заблокированы" },
+  14: { code: "OperatorDeterminedBarring", desc: "Запрет доставки оператором" },
+  19: { code: "MessageWaitingListFull", desc: "Очередь ожидания SMS в HLR переполнена" },
+  20: { code: "MemoryCapacityExceeded", desc: "Память SIM/телефона переполнена" },
+  21: { code: "FacilityNotSupported", desc: "Услуга не поддерживается" },
+  27: { code: "AbsentSubscriber", desc: "Абонент временно отсутствует" },
+  28: { code: "AbsentSubscriberUnreachable", desc: "Абонент недоступен в сети" },
+  31: { code: "SubscriberBusyForMTSMS", desc: "Абонент занят другим сеансом MT-SMS" },
+  32: { code: "SMDeliveryFailure", desc: "Сбой доставки SMS / Переполнена память ТА" },
+  33: { code: "SystemFailure / Memory", desc: "Системный сбой / Переполнение памяти" },
+  34: { code: "SystemFailure", desc: "Сбой сигнальной подсистемы" },
+  35: { code: "DataMissing", desc: "Отсутствует обязательный параметр MAP" },
+  36: { code: "UnexpectedDataValue", desc: "Некорректное значение параметра" },
+  51: { code: "InvalidSMEAddress", desc: "Неверный адрес SME" },
+  52: { code: "IncompatibleTerminal", desc: "Несовместимый терминал" },
+  71: { code: "UnknownAlphabet", desc: "Неизвестный алфавит / кодировка" },
+  4101: { code: "ERROR_REMOTE_NODE_NOT_REACHABLE", desc: "Удаленный узел недоступен (MTP/SCCP failure)" },
+  4103: { code: "ERROR_RESOURCE_LIMITATION_CONGESTION", desc: "Перегрузка / Ограничение ресурсов сети" },
+  4104: { code: "ERROR_RESOURCE_UNAVAILABLE", desc: "Ресурс недоступен — большая очередь SMS у абонента" },
+  4107: { code: "ERROR_PROVIDER_MALFUNCTION", desc: "Сбой провайдера TCAP / Направление недоступно (P-Abort)" },
+  4108: { code: "ERROR_DIALOGUE_RELEASED", desc: "Диалог или транзакция сброшены (Unrecognized TID)" },
+  4109: { code: "ERROR_P_ABORT_RESOURCE_LIMITATION", desc: "Ограничение ресурсов / Таймаут транзакции IPSTG" },
+  4124: { code: "ERROR_NO_RESPONSE_FROM_THE_PEER", desc: "Таймаут ожидания ответа от сети GSM" },
+  4352: { code: "ERROR_MAX_MESSAGE_LIMIT_REACHED", desc: "Таймаут ожидания SRI/MT SMS или превышен лимит (Throttler)" },
+  4363: { code: "ERROR_NO_ROUTING_FOUND", desc: "Не найден маршрут / Неверный номер получателя" },
+  4364: { code: "ERROR_ADDRESS_BARRED", desc: "Orig MSC или адрес отправителя заблокирован скринингом" },
+  4367: { code: "ERROR_NOTICE_NO_TRANSLATION", desc: "Нет трансляции GT для конкретного адреса (сбой SCCP)" },
+  4369: { code: "ERROR_NOTICE_UNEQUIPPED_USER", desc: "Подсистема SCCP не подключена (Unequipped User)" },
+  8217: { code: "ERROR_QUEUE_FULL", desc: "Очередь MSISDN в SFE переполнена" },
+  8219: { code: "ERROR_SM_IS_EXPIRED", desc: "Истёк срок жизни (валидности) SMS" },
+  8234: { code: "ERROR_THROTTLER_FAILURE", desc: "Транзакция отклонена проверкой Throttler / License" },
+  12294: { code: "UNBOUND_CLIENT_IMPL", desc: "Приложение получателя не подключено к SMSC (Unbound)" },
+  12298: { code: "TCP_SENT_FAILURE", desc: "Ошибка TCP при отправке клиенту" },
+  12301: { code: "ROUTE_NOT_FOUND", desc: "Маршрут SMPP не найден" },
+  12302: { code: "DEST_ADDRESS_GLOBAL_BLOCKED", desc: "Адрес получателя заблокирован глобальным скринингом" },
+  12304: { code: "ORIG_ADDRESS_GLOBAL_BLOCKED", desc: "Адрес отправителя заблокирован глобальным скринингом" }
+};
+
+function lookupSmppError(code) {
+  return SMPP_ERRORS[code] || { code: "0x" + code.toString(16).padStart(8, "0"), name: "Неизвестный код SMPP", desc: "Код отсутствует в базовой таблице.", ok: code === 0 };
+}
+function lookupMapError(code) {
+  return GSM_MAP_ERRORS[code] || { code: "MAP_ERR_" + code, desc: "Ошибка GSM MAP #" + code, ok: code === 0 };
+}
+
+/* ============================================================================
+ * 2. BINARY & TELECOM DECODER HELPERS
+ * ============================================================================ */
+const GSM7_BASIC = "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞ\x1BÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
+const GSM7_EXT = { 0x0A: "\f", 0x14: "^", 0x28: "{", 0x29: "}", 0x2F: "\\", 0x3C: "[", 0x3D: "~", 0x3E: "]", 0x40: "|", 0x65: "€" };
+
+function decodeGsm7(bytes, bitOffset = 0, septetCount = null) {
+  const totalBits = bytes.length * 8 - bitOffset;
+  const maxSeptets = septetCount !== null ? Math.min(septetCount, Math.floor(totalBits / 7)) : Math.floor(totalBits / 7);
+  let out = "", esc = false;
+  for (let i = 0; i < maxSeptets; i++) {
+    const bitPos = bitOffset + i * 7;
+    const byteIdx = bitPos >> 3;
+    const shift = bitPos & 7;
+    let val = (bytes[byteIdx] >> shift) & 0x7F;
+    if (shift > 1 && byteIdx + 1 < bytes.length) val |= (bytes[byteIdx + 1] << (8 - shift)) & 0x7F;
+    if (esc) { out += GSM7_EXT[val] || ""; esc = false; }
+    else if (val === 0x1B) esc = true;
+    else out += GSM7_BASIC[val] || " ";
+  }
+  return out;
+}
+
+function decodeUcs2(bytes) {
+  let out = "";
+  for (let i = 0; i + 1 < bytes.length; i += 2) out += String.fromCharCode((bytes[i] << 8) | bytes[i + 1]);
+  return out;
+}
+
+function decodeAscii(bytes) {
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) {
+    const c = bytes[i];
+    out += (c >= 32 && c < 127) || c === 10 || c === 13 || c === 9 ? String.fromCharCode(c) : ".";
+  }
+  return out;
+}
+
+function decodeUtf8OrLatin(bytes) {
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { return decodeAscii(bytes); }
+}
+
+function decodeTbcd(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) {
+    const lo = bytes[i] & 0x0F, hi = (bytes[i] >> 4) & 0x0F;
+    if (lo < 10) s += lo; else if (lo === 0x0A) s += "*"; else if (lo === 0x0B) s += "#";
+    if (hi < 10) s += hi; else if (hi === 0x0A) s += "*"; else if (hi === 0x0B) s += "#";
+  }
+  return s;
+}
+
+function decodeMapAddress(bytes) {
+  if (!bytes || bytes.length < 2) return { raw: "", nai: 0, npi: 0 };
+  return { raw: decodeTbcd(bytes.subarray(1)), nai: (bytes[0] >> 4) & 0x07, npi: bytes[0] & 0x0F };
+}
+
+function isAlphaString(str, ton) {
+  if (!str) return false;
+  if (ton === 5) return true;
+  return /[a-zA-Zа-яА-Я]/.test(str);
+}
+
+function parseUdh(bytes) {
+  if (!bytes || bytes.length < 2) return null;
+  const udhl = bytes[0];
+  if (1 + udhl > bytes.length) return null;
+  let off = 1, concat = null;
+  while (off + 2 <= 1 + udhl) {
+    const iei = bytes[off], ielen = bytes[off + 1];
+    const ieData = bytes.subarray(off + 2, Math.min(1 + udhl, off + 2 + ielen));
+    if (iei === 0x00 && ieData.length >= 3) concat = { ref: ieData[0], total: ieData[1], part: ieData[2] };
+    else if (iei === 0x08 && ieData.length >= 4) concat = { ref: (ieData[0] << 8) | ieData[1], total: ieData[2], part: ieData[3] };
+    off += 2 + ielen;
+  }
+  return { udhl, concat, bodyOffset: 1 + udhl };
+}
+
+function formatIp4(b, o) { return `${b[o]}.${b[o+1]}.${b[o+2]}.${b[o+3]}`; }
+function formatIp6(b, o) {
+  const parts = [];
+  for (let i = 0; i < 16; i += 2) parts.push(((b[o+i] << 8) | b[o+i+1]).toString(16));
+  return parts.join(":");
+}
+function readU16BE(b, o) { return (b[o] << 8) | b[o+1]; }
+function readU32BE(b, o) { return ((b[o] << 24) | (b[o+1] << 16) | (b[o+2] << 8) | b[o+3]) >>> 0; }
+function readU16LE(b, o) { return b[o] | (b[o+1] << 8); }
+function readU32LE(b, o) { return (b[o] | (b[o+1] << 8) | (b[o+2] << 16) | (b[o+3] << 24)) >>> 0; }
+
+function readCString(b, o, maxEnd) {
+  let end = o;
+  while (end < maxEnd && b[end] !== 0) end++;
+  return { str: decodeUtf8OrLatin(b.subarray(o, end)), next: end < maxEnd ? end + 1 : end };
+}
+
+/* ============================================================================
+ * 3. PROTOCOL DISSECTORS
+ * ============================================================================ */
+const SMPP_CMDS = {
+  0x00000001: "bind_receiver", 0x80000001: "bind_receiver_resp",
+  0x00000002: "bind_transmitter", 0x80000002: "bind_transmitter_resp",
+  0x00000003: "query_sm", 0x80000003: "query_sm_resp",
+  0x00000004: "submit_sm", 0x80000004: "submit_sm_resp",
+  0x00000005: "deliver_sm", 0x80000005: "deliver_sm_resp",
+  0x00000006: "unbind", 0x80000006: "unbind_resp",
+  0x00000007: "replace_sm", 0x80000007: "replace_sm_resp",
+  0x00000008: "cancel_sm", 0x80000008: "cancel_sm_resp",
+  0x00000009: "bind_transceiver", 0x80000009: "bind_transceiver_resp",
+  0x0000000B: "outbind",
+  0x00000015: "enquire_link", 0x80000015: "enquire_link_resp",
+  0x00000021: "submit_multi", 0x80000021: "submit_multi_resp",
+  0x00000103: "data_sm", 0x80000103: "data_sm_resp",
+  0x80000000: "generic_nack"
+};
+
+function isLikelySmpp(buf) {
+  if (buf.length < 16) return false;
+  const cmdLen = readU32BE(buf, 0), cmdId = readU32BE(buf, 4);
+  return cmdLen >= 16 && cmdLen <= 65536 && cmdLen <= buf.length && Boolean(SMPP_CMDS[cmdId]);
+}
+
+function decodeSmsBody(bytes, dcs, hasUdh) {
+  let udh = null, textBytes = bytes;
+  if (hasUdh && bytes.length >= 2) {
+    udh = parseUdh(bytes);
+    if (udh) textBytes = bytes.subarray(udh.bodyOffset);
+  }
+  const codingGroup = (dcs >> 2) & 0x03;
+  let text = "", encodingName = "Default/ASCII";
+  if (dcs === 0x08 || (codingGroup === 2 && (dcs & 0xF0) === 0x00)) {
+    text = decodeUcs2(textBytes); encodingName = "UCS-2";
+  } else if (dcs === 0x04 || (dcs & 0x0C) === 0x04) {
+    text = decodeUtf8OrLatin(textBytes); encodingName = "8-bit/UTF-8";
+  } else {
+    text = decodeUtf8OrLatin(textBytes);
+  }
+  return { udh, text, encodingName };
+}
+
+function dissectSmpp(payload, res) {
+  let off = 0;
+  const pdus = [];
+  while (off + 16 <= payload.length) {
+    const cmdLen = readU32BE(payload, off);
+    const cmdId = readU32BE(payload, off + 4);
+    const cmdStatus = readU32BE(payload, off + 8);
+    const seqNum = readU32BE(payload, off + 12);
+    if (cmdLen < 16 || off + cmdLen > payload.length || !SMPP_CMDS[cmdId]) break;
+
+    const end = off + cmdLen;
+    const cmdName = SMPP_CMDS[cmdId];
+    const isResp = (cmdId & 0x80000000) !== 0;
+    const errInfo = lookupSmppError(cmdStatus);
+    const fields = {
+      "Команда": `${cmdName} (0x${cmdId.toString(16).padStart(8, "0")})`,
+      "Длина PDU": cmdLen,
+      "Статус": `${cmdStatus} (${errInfo.code} — ${errInfo.name})`,
+      "Sequence": seqNum
+    };
+
+    let p = off + 16, srcAddr = "", dstAddr = "", srcTon = 0, dstTon = 0, smsText = "", concat = null, isDlr = false, msgId = "", receiptedId = "";
+    if (!isResp && (cmdId === 0x00000004 || cmdId === 0x00000005)) {
+      const st = readCString(payload, p, end); p = st.next;
+      if (p + 2 <= end) { srcTon = payload[p++]; p++; }
+      const sa = readCString(payload, p, end); srcAddr = sa.str; p = sa.next;
+      if (p + 2 <= end) { dstTon = payload[p++]; p++; }
+      const da = readCString(payload, p, end); dstAddr = da.str; p = da.next;
+      const esmClass = p < end ? payload[p++] : 0;
+      p += 2; // pid, prio
+      p = readCString(payload, p, end).next; // sched
+      p = readCString(payload, p, end).next; // valid
+      const regDlv = p < end ? payload[p++] : 0;
+      p++; // replace
+      const dcs = p < end ? payload[p++] : 0;
+      p++; // dftId
+      const smLen = p < end ? payload[p++] : 0;
+      const smBytes = payload.subarray(p, Math.min(end, p + smLen));
+      p = Math.min(end, p + smLen);
+
+      const hasUdh = (esmClass & 0x40) !== 0;
+      isDlr = (esmClass & 0x04) !== 0;
+      const decoded = decodeSmsBody(smBytes, dcs, hasUdh);
+      smsText = decoded.text;
+      if (decoded.udh && decoded.udh.concat) concat = decoded.udh.concat;
+
+      fields["Отправитель (source_addr)"] = `${srcAddr} (TON=${srcTon})`;
+      fields["Получатель (dest_addr)"] = `${dstAddr} (TON=${dstTon})`;
+      fields["esm_class"] = `0x${esmClass.toString(16).padStart(2,"0")}${hasUdh ? " [UDHI]" : ""}${isDlr ? " [DLR]" : ""}`;
+      fields["Кодировка (DCS)"] = `0x${dcs.toString(16).padStart(2,"0")} (${decoded.encodingName})`;
+      fields["Запрос DLR"] = regDlv;
+      if (concat) fields["Составное SMS (UDH)"] = `Ref=${concat.ref}, Часть ${concat.part} из ${concat.total}`;
+      if (smsText) fields["Текст SMS"] = smsText;
+    } else if (!isResp && (cmdId === 0x00000001 || cmdId === 0x00000002 || cmdId === 0x00000009)) {
+      const sysId = readCString(payload, p, end); p = sysId.next;
+      p = readCString(payload, p, end).next;
+      const sysType = readCString(payload, p, end); p = sysType.next;
+      fields["System ID"] = sysId.str;
+      if (sysType.str) fields["System Type"] = sysType.str;
+    } else if (isResp && (cmdId === 0x80000004 || cmdId === 0x80000005)) {
+      const mid = readCString(payload, p, end); p = mid.next;
+      if (mid.str) { msgId = mid.str; fields["Message ID"] = mid.str; }
+    }
+
+    let sarRef = null, sarTotal = null, sarPart = null;
+    while (p + 4 <= end) {
+      const tag = readU16BE(payload, p), tlen = readU16BE(payload, p + 2);
+      p += 4;
+      if (p + tlen > end) break;
+      const tval = payload.subarray(p, p + tlen);
+      p += tlen;
+      if (tag === 0x020C && tlen >= 2) { sarRef = readU16BE(tval, 0); fields["TLV sar_msg_ref_num"] = sarRef; }
+      else if (tag === 0x020E && tlen >= 1) { sarTotal = tval[0]; fields["TLV sar_total_segments"] = sarTotal; }
+      else if (tag === 0x020F && tlen >= 1) { sarPart = tval[0]; fields["TLV sar_segment_seqnum"] = sarPart; }
+      else if (tag === 0x0424) {
+        const payText = decodeUtf8OrLatin(tval);
+        fields["TLV message_payload"] = payText;
+        if (!smsText) smsText = payText;
+      } else if (tag === 0x001E) {
+        receiptedId = readCString(tval, 0, tval.length).str;
+        fields["TLV receipted_message_id"] = receiptedId;
+      } else if (tag === 0x0427 && tlen >= 1) {
+        fields["TLV message_state"] = `${tval[0]} (${SMPP_MSG_STATES[tval[0]] || "UNKNOWN"})`;
+      }
+    }
+    if (!concat && sarRef !== null && sarTotal !== null && sarPart !== null) {
+      concat = { ref: sarRef, total: sarTotal, part: sarPart };
+    }
+
+    if (isDlr && !receiptedId && smsText) {
+      const mId = smsText.match(/\bid:([^\s]+)/i);
+      if (mId) receiptedId = mId[1];
+    }
+    pdus.push({ cmdId, cmdName, isResp, cmdStatus, errInfo, seqNum, srcAddr, dstAddr, srcTon, smsText, concat, isDlr, msgId, receiptedId, fields });
+    off = end;
+  }
+
+  if (pdus.length === 0) return false;
+  res.protocols.add("SMPP");
+  res.appProto = "SMPP";
+  const first = pdus[0];
+  const anyErr = pdus.find(x => x.cmdStatus !== 0);
+
+  res.smppMeta = { cmdName: first.cmdName, isResp: first.isResp, seqNum: first.seqNum, cmdId: first.cmdId, isDlr: first.isDlr, msgId: first.msgId, receiptedId: first.receiptedId };
+  if (first.srcAddr) { res.srcAddr = first.srcAddr; res.srcIsAlpha = isAlphaString(first.srcAddr, first.srcTon); }
+  if (first.dstAddr) res.dstAddr = first.dstAddr;
+  if (first.concat) res.concat = first.concat;
+  if (first.smsText) res.smsText = first.smsText;
+
+  res.info = pdus.map(x => {
+    let s = `${x.cmdName} [seq=${x.seqNum}]`;
+    if (x.isDlr) s += " (DLR)";
+    if (x.concat) s += ` [${x.concat.part}/${x.concat.total}]`;
+    if (x.smsText) s += ` «${x.smsText.slice(0, 38).replace(/\s+/g, " ")}»`;
+    return s;
+  }).join(" | ");
+
+  if (anyErr) {
+    res.hasError = true;
+    res.errCode = String(anyErr.cmdStatus);
+    res.errText = `${anyErr.errInfo.code} (${anyErr.cmdStatus})`;
+    res.errDesc = `${anyErr.errInfo.name}: ${anyErr.errInfo.desc}`;
+  } else if (first.isResp) {
+    res.statusText = "OK (0)";
+  }
+
+  for (const pdu of pdus) res.layers.push({ name: `SMPP: ${pdu.cmdName}`, fields: pdu.fields });
+  return true;
+}
+
+/* --- ASN.1 BER Parser for TCAP / GSM MAP --- */
+function parseBerTlv(buf, off, end) {
+  if (off >= end) return null;
+  const b0 = buf[off++];
+  const cls = (b0 >> 6) & 0x03, constructed = (b0 & 0x20) !== 0;
+  let tag = b0 & 0x1F;
+  if (tag === 0x1F) {
+    tag = 0;
+    while (off < end) {
+      const b = buf[off++];
+      tag = (tag << 7) | (b & 0x7F);
+      if ((b & 0x80) === 0) break;
+    }
+  }
+  if (off >= end) return null;
+  let lenByte = buf[off++], len = 0, indefinite = false;
+  if (lenByte === 0x80) indefinite = true;
+  else if ((lenByte & 0x80) === 0) len = lenByte;
+  else {
+    const numOct = lenByte & 0x7F;
+    if (off + numOct > end) return null;
+    for (let i = 0; i < numOct; i++) len = (len << 8) | buf[off++];
+  }
+  const valStart = off;
+  let valEnd = indefinite ? end : Math.min(end, off + len);
+  const children = [];
+  if (constructed) {
+    let cur = valStart;
+    while (cur < valEnd) {
+      if (indefinite && cur + 1 < end && buf[cur] === 0 && buf[cur + 1] === 0) {
+        valEnd = cur; cur += 2; break;
+      }
+      const child = parseBerTlv(buf, cur, valEnd);
+      if (!child) break;
+      children.push(child);
+      cur = child.next;
+    }
+    if (indefinite && cur <= end) return { cls, constructed, tag, value: buf.subarray(valStart, valEnd), children, next: cur };
+  }
+  return { cls, constructed, tag, value: buf.subarray(valStart, valEnd), children, next: valEnd };
+}
+
+function berInt(bytes) {
+  let v = 0;
+  for (let i = 0; i < bytes.length; i++) v = (v << 8) | bytes[i];
+  return v;
+}
+
+const MAP_OPS = {
+  44: "MT-FSM", 45: "SRI-SM", 46: "MO-FSM",
+  47: "ReportSMDeliveryStatus", 64: "AlertSC", 66: "ReadyForSM",
+  2: "UpdateLocation", 22: "SendIdentification"
+};
+
+function decodeGsmTpdu(tpdu, res, mapFields) {
+  if (!tpdu || tpdu.length < 3) return;
+  const flags = tpdu[0], mti = flags & 0x03, udhi = (flags & 0x40) !== 0;
+  let p = 1;
+  if (mti === 1) p++;
+
+  if (p + 2 <= tpdu.length) {
+    const addrDigits = tpdu[p++], addrType = tpdu[p++], ton = (addrType >> 4) & 0x07;
+    const addrByteLen = Math.ceil(addrDigits / 2);
+    const addrBytes = tpdu.subarray(p, Math.min(tpdu.length, p + addrByteLen));
+    p += addrByteLen;
+    const addrStr = ton === 5 ? decodeGsm7(addrBytes, 0, Math.floor((addrDigits * 4) / 7)) : decodeTbcd(addrBytes).slice(0, addrDigits);
+    if (mti === 0 && addrStr) {
+      res.srcAddr = addrStr; res.srcIsAlpha = isAlphaString(addrStr, ton);
+      mapFields["TP-OA (Отправитель)"] = `${addrStr} (TON=${ton})`;
+    } else if (mti !== 0 && addrStr) {
+      res.dstAddr = addrStr;
+      mapFields["TP-DA (Получатель)"] = `${addrStr} (TON=${ton})`;
+    }
+  }
+  if (p + 2 > tpdu.length) return;
+  p++; // pid
+  const dcs = tpdu[p++];
+  if (mti === 0) p += 7;
+  else {
+    const vpf = (flags >> 3) & 0x03;
+    if (vpf === 2) p += 1; else if (vpf === 1 || vpf === 3) p += 7;
+  }
+  if (p >= tpdu.length) return;
+  const udl = tpdu[p++], udBytes = tpdu.subarray(p);
+  const isUcs2 = (dcs & 0x0C) === 0x08, is8Bit = (dcs & 0x0C) === 0x04;
+  let udh = null, text = "";
+  if (udhi && udBytes.length >= 2) {
+    udh = parseUdh(udBytes);
+    if (udh && udh.concat) {
+      res.concat = udh.concat;
+      mapFields["Составное SMS (UDH)"] = `Ref=${udh.concat.ref}, Часть ${udh.concat.part} из ${udh.concat.total}`;
+    }
+  }
+  if (isUcs2) text = decodeUcs2(udh ? udBytes.subarray(udh.bodyOffset) : udBytes);
+  else if (is8Bit) text = decodeUtf8OrLatin(udh ? udBytes.subarray(udh.bodyOffset) : udBytes);
+  else {
+    const skipSeptets = udh ? Math.ceil(((udh.udhl + 1) * 8) / 7) : 0;
+    text = decodeGsm7(udBytes, 0, udl).slice(skipSeptets);
+  }
+  if (text) { res.smsText = text; mapFields["Текст SMS"] = text; }
+}
+
+function dissectTcapMap(tcapBytes, res) {
+  const root = parseBerTlv(tcapBytes, 0, tcapBytes.length);
+  if (!root || root.cls !== 1) return false;
+
+  const TCAP_TYPES = { 1: "Unidirectional", 2: "Begin", 4: "End", 5: "Continue", 7: "Abort" };
+  const tcapType = TCAP_TYPES[root.tag] || `TCAP(${root.tag})`;
+  res.protocols.add("TCAP");
+
+  let otid = "", dtid = "", opName = "", opCode = null, compType = "", mapFields = {}, hasMap = false, tcapImsi = "", tcapMsisdn = "";
+  for (const ch of root.children) {
+    if (ch.cls === 1 && ch.tag === 8) otid = Array.from(ch.value, b => b.toString(16).padStart(2,"0")).join("");
+    else if (ch.cls === 1 && ch.tag === 9) dtid = Array.from(ch.value, b => b.toString(16).padStart(2,"0")).join("");
+    else if (ch.cls === 1 && ch.tag === 12 && ch.children.length) {
+      hasMap = true;
+      res.protocols.add("GSM MAP");
+      res.appProto = "GSM MAP";
+      for (const comp of ch.children) {
+        const COMP_NAMES = { 1: "Invoke", 2: "ReturnResult", 3: "ReturnError", 4: "Reject", 7: "ReturnResultNotLast" };
+        compType = COMP_NAMES[comp.tag] || `Comp(${comp.tag})`;
+        mapFields["Компонент"] = compType;
+        if (comp.tag === 3) {
+          for (const ec of comp.children) {
+            if (ec.cls === 0 && ec.tag === 2) {
+              const errCode = berInt(ec.value), info = lookupMapError(errCode);
+              res.hasError = true; res.errCode = String(errCode);
+              res.errText = `MAP ${errCode}: ${info.code}`;
+              res.errDesc = info.desc;
+              mapFields["Ошибка MAP"] = `${errCode} (${info.code}) — ${info.desc}`;
+            }
+          }
+        } else {
+          let seqNode = comp;
+          if (comp.tag === 2 && comp.children.length >= 2 && comp.children[1].cls === 0 && comp.children[1].tag === 16) seqNode = comp.children[1];
+          let paramNode = null;
+          for (const f of seqNode.children) {
+            if (f.cls === 0 && f.tag === 2 && opCode === null) {
+              if (seqNode === comp && comp.children[0] === f) mapFields["Invoke ID"] = berInt(f.value);
+              else opCode = berInt(f.value);
+            } else if (f.cls === 0 && f.tag === 16) paramNode = f;
+          }
+          if (seqNode === comp && comp.children.length >= 2 && comp.children[1].cls === 0 && comp.children[1].tag === 2) {
+            opCode = berInt(comp.children[1].value);
+            paramNode = comp.children[2] || null;
+          }
+          if (opCode !== null) { opName = MAP_OPS[opCode] || `MAP_OP_${opCode}`; mapFields["Операция"] = `${opName} (${opCode})`; }
+          if (paramNode && paramNode.children) {
+            for (const p of paramNode.children) {
+              if (opCode === 45 && p.cls === 2 && p.tag === 0 && !p.constructed) {
+                const msisdn = decodeMapAddress(p.value).raw;
+                if (msisdn) { res.dstAddr = msisdn; tcapMsisdn = msisdn; mapFields["MSISDN"] = msisdn; }
+              } else if (opCode === 45 && p.cls === 2 && p.tag === 2 && !p.constructed) {
+                const sc = decodeMapAddress(p.value).raw;
+                if (sc) { res.srcAddr = sc; mapFields["SMSC GT"] = sc; }
+              } else if (opCode === 45 && p.cls === 0 && p.tag === 4) {
+                tcapImsi = decodeTbcd(p.value);
+                mapFields["IMSI"] = tcapImsi;
+              }
+              if (opCode === 44 || opCode === 46) {
+                if (p.cls === 2 && (p.tag === 0 || p.tag === 1) && !p.constructed) {
+                  const addr = decodeMapAddress(p.value).raw;
+                  mapFields[p.tag === 0 ? "IMSI" : "MSISDN"] = addr;
+                  if (p.tag === 0) tcapImsi = addr;
+                  if (p.tag === 1) { tcapMsisdn = addr; if (!res.dstAddr) res.dstAddr = addr; }
+                } else if (p.cls === 2 && p.tag === 4 && !p.constructed) {
+                  const sc = decodeMapAddress(p.value).raw;
+                  mapFields["SM-RP-OA / SMSC"] = sc;
+                  if (!res.srcAddr) res.srcAddr = sc;
+                } else if (p.cls === 0 && p.tag === 4) {
+                  decodeGsmTpdu(p.value, res, mapFields);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (tcapType === "Abort") {
+    res.hasError = true;
+    res.errCode = "TCAP_ABORT";
+    res.errText = "TCAP Abort";
+    res.errDesc = "Диалог TCAP прерван (User/Provider Abort).";
+  }
+
+  res.tcapMeta = { tcapType, otid, dtid, opName, opCode, compType, imsi: tcapImsi, msisdn: tcapMsisdn };
+  const tcapFields = { "Тип TCAP": tcapType };
+  if (otid) tcapFields["OTID"] = otid;
+  if (dtid) tcapFields["DTID"] = dtid;
+  res.layers.push({ name: `TCAP (${tcapType})`, fields: tcapFields });
+
+  if (hasMap) {
+    res.layers.push({ name: `GSM MAP${opName ? ": " + opName : ""}`, fields: mapFields });
+    res.info = `${tcapType} • ${opName || compType || "MAP"}`;
+    if (res.concat) res.info += ` [${res.concat.part}/${res.concat.total}]`;
+    if (res.smsText) res.info += ` «${res.smsText.slice(0, 34).replace(/\s+/g, " ")}»`;
+  } else {
+    res.info = `TCAP ${tcapType}`;
+  }
+  return true;
+}
+
+function decodeSccpAddr(buf, off) {
+  if (off >= buf.length) return "";
+  const len = buf[off];
+  if (len === 0 || off + 1 + len > buf.length) return "";
+  const addr = buf.subarray(off + 1, off + 1 + len), ai = addr[0];
+  let p = 1;
+  if (ai & 0x01) p += 2;
+  if (ai & 0x02) p += 1;
+  const gti = (ai >> 2) & 0x0F;
+  if (gti === 0) return "";
+  if (gti === 2) p += 1; else if (gti === 3) p += 2; else if (gti === 4) p += 3;
+  return p < addr.length ? decodeTbcd(addr.subarray(p)) : "";
+}
+
+function dissectSccp(sccp, res) {
+  if (sccp.length < 4) return false;
+  const msgType = sccp[0];
+  const SCCP_TYPES = { 0x09: "UDT", 0x0A: "UDTS", 0x11: "XUDT", 0x12: "XUDTS" };
+  if (!SCCP_TYPES[msgType]) return false;
+
+  res.protocols.add("SCCP");
+  if (!res.appProto) res.appProto = "SCCP";
+
+  let cdPa = "", cgPa = "", dataSlice = null;
+  if (msgType === 0x09 || msgType === 0x0A) {
+    cdPa = decodeSccpAddr(sccp, 2 + sccp[2]);
+    cgPa = decodeSccpAddr(sccp, 3 + sccp[3]);
+    const dOff = 4 + sccp[4];
+    if (dOff < sccp.length) dataSlice = sccp.subarray(dOff + 1, Math.min(sccp.length, dOff + 1 + sccp[dOff]));
+  } else if (sccp.length >= 7) {
+    cdPa = decodeSccpAddr(sccp, 3 + sccp[3]);
+    cgPa = decodeSccpAddr(sccp, 4 + sccp[4]);
+    const dOff = 5 + sccp[5];
+    if (dOff < sccp.length) dataSlice = sccp.subarray(dOff + 1, Math.min(sccp.length, dOff + 1 + sccp[dOff]));
+  }
+
+  res.sccpMeta = { msgType: SCCP_TYPES[msgType], cgPa, cdPa };
+  if (cgPa && !res.srcAddr) res.srcAddr = cgPa;
+  if (cdPa && !res.dstAddr) res.dstAddr = cdPa;
+  if (msgType === 0x0A || msgType === 0x12) {
+    res.hasError = true; res.errCode = "UDTS";
+    res.errText = `SCCP ${SCCP_TYPES[msgType]} (Cause ${sccp[1]})`;
+    res.errDesc = "Возврат сообщения SCCP: нет маршрута / трансляции GT или подсистема недоступна.";
+  }
+
+  res.layers.push({ name: `SCCP (${SCCP_TYPES[msgType]})`, fields: { "Тип": SCCP_TYPES[msgType], "От (CgPA GT)": cgPa || "-", "Кому (CdPA GT)": cdPa || "-" } });
+  if (dataSlice && dataSlice.length > 2) dissectTcapMap(dataSlice, res);
+  return true;
+}
+
+function dissectM3ua(m3ua, res) {
+  if (m3ua.length < 8 || m3ua[0] !== 1) return false;
+  const msgClass = m3ua[2], msgType = m3ua[3], msgLen = readU32BE(m3ua, 4);
+  if (msgLen < 8 || msgLen > m3ua.length) return false;
+
+  res.protocols.add("M3UA");
+  if (!res.appProto) res.appProto = "M3UA";
+  const M3UA_NAMES = { "1:1": "DATA", "3:1": "ASPUP", "3:4": "ASPUP_ACK", "4:1": "ASPAC", "4:3": "ASPAC_ACK", "3:3": "BEAT", "3:6": "BEAT_ACK" };
+  const name = M3UA_NAMES[`${msgClass}:${msgType}`] || `Class=${msgClass} Type=${msgType}`;
+  const fields = { "Сообщение": name, "Длина": msgLen };
+  let p = 8, sccpPayload = null;
+  while (p + 4 <= msgLen) {
+    const tag = readU16BE(m3ua, p), plen = readU16BE(m3ua, p + 2);
+    if (plen < 4 || p + plen > msgLen) break;
+    if (tag === 0x0210 && plen >= 16) {
+      fields["OPC"] = readU32BE(m3ua, p + 4);
+      fields["DPC"] = readU32BE(m3ua, p + 8);
+      const si = m3ua[p + 12];
+      fields["SI"] = si === 3 ? "3 (SCCP)" : si;
+      if (si === 3) sccpPayload = m3ua.subarray(p + 16, p + plen);
+    }
+    p += (plen + 3) & ~3;
+  }
+  res.layers.push({ name: `M3UA (${name})`, fields });
+  res.info = `M3UA ${name}`;
+  if (sccpPayload) dissectSccp(sccpPayload, res);
+  return true;
+}
+
+/* ============================================================================
+ * 4. PACKET & CAPTURE FILE PARSERS
+ * ============================================================================ */
+function dissectPacketBytes(raw, linkType, tsSec, tsUsec, idx) {
+  const res = {
+    id: idx + 1, tsSec, tsUsec, tMs: tsSec * 1000 + tsUsec / 1000,
+    timeStr: "", raw, len: raw.length,
+    protocols: new Set(), appProto: "RAW",
+    srcIp: "", dstIp: "", srcPort: 0, dstPort: 0,
+    srcAddr: "", dstAddr: "", srcIsAlpha: false,
+    smsText: "", concat: null,
+    hasError: false, errCode: "", errText: "", errDesc: "", statusText: "",
+    rttMs: null, pairedPktId: null, isTimeout: false, isFirewallDelay: false, delayHint: "",
+    info: "", layers: [], tcpRst: false
+  };
+
+  const d = new Date(tsSec * 1000);
+  res.timeStr = `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}:${String(d.getSeconds()).padStart(2,"0")}.${String(Math.floor(tsUsec / 1000)).padStart(3,"0")}`;
+
+  let ipOff = -1, etherType = 0;
+  if (linkType === 1 && raw.length >= 14) {
+    etherType = readU16BE(raw, 12); ipOff = 14;
+    if (etherType === 0x8100 && raw.length >= 18) { etherType = readU16BE(raw, 16); ipOff = 18; }
+  } else if (linkType === 113 && raw.length >= 16) {
+    etherType = readU16BE(raw, 14); ipOff = 16;
+    if (etherType === 0x8100 && raw.length >= 20) { etherType = readU16BE(raw, 18); ipOff = 20; }
+  } else if (linkType === 276 && raw.length >= 20) {
+    etherType = readU16BE(raw, 0); ipOff = 20;
+    if (etherType === 0x8100 && raw.length >= 24) { etherType = readU16BE(raw, 22); ipOff = 24; }
+  } else if (linkType === 101) {
+    etherType = (raw[0] >> 4) === 6 ? 0x86DD : 0x0800; ipOff = 0;
+  } else if (linkType === 0 && raw.length >= 4) {
+    etherType = readU32LE(raw, 0) === 2 ? 0x0800 : 0x86DD; ipOff = 4;
+  }
+
+  if (ipOff < 0 || ipOff >= raw.length) { res.info = `Link ${linkType}, ${raw.length} B`; return res; }
+
+  let proto = 0, transOff = -1, ipEnd = raw.length;
+  if (etherType === 0x0800 && ipOff + 20 <= raw.length) {
+    res.protocols.add("IPv4");
+    const ihl = (raw[ipOff] & 0x0F) * 4, totLen = readU16BE(raw, ipOff + 2);
+    proto = raw[ipOff + 9];
+    res.srcIp = formatIp4(raw, ipOff + 12); res.dstIp = formatIp4(raw, ipOff + 16);
+    transOff = ipOff + ihl; ipEnd = Math.min(raw.length, ipOff + totLen);
+    res.layers.push({ name: "IPv4", fields: { "От (Src IP)": res.srcIp, "Кому (Dst IP)": res.dstIp, "Длина": totLen } });
+  } else if (etherType === 0x86DD && ipOff + 40 <= raw.length) {
+    res.protocols.add("IPv6"); proto = raw[ipOff + 6];
+    res.srcIp = formatIp6(raw, ipOff + 8); res.dstIp = formatIp6(raw, ipOff + 24);
+    transOff = ipOff + 40;
+    res.layers.push({ name: "IPv6", fields: { "Src IP": res.srcIp, "Dst IP": res.dstIp } });
+  } else {
+    res.appProto = `ETH(0x${etherType.toString(16)})`; res.protocols.add(res.appProto);
+    res.info = `EtherType 0x${etherType.toString(16)}`; return res;
+  }
+
+  if (transOff < 0 || transOff >= ipEnd) return res;
+
+  if (proto === 6 && transOff + 20 <= ipEnd) {
+    res.protocols.add("TCP"); res.appProto = "TCP";
+    res.srcPort = readU16BE(raw, transOff); res.dstPort = readU16BE(raw, transOff + 2);
+    const dataOff = (raw[transOff + 12] >> 4) * 4, flags = raw[transOff + 13];
+    const flagNames = [];
+    if (flags & 0x02) flagNames.push("SYN");
+    if (flags & 0x10) flagNames.push("ACK");
+    if (flags & 0x08) flagNames.push("PSH");
+    if (flags & 0x01) flagNames.push("FIN");
+    if (flags & 0x04) { flagNames.push("RST"); res.tcpRst = true; }
+    res.layers.push({ name: "TCP", fields: { "Порт от": res.srcPort, "Порт кому": res.dstPort, "Флаги": flagNames.join(",") || "0" } });
+
+    const payload = transOff + dataOff < ipEnd ? raw.subarray(transOff + dataOff, ipEnd) : new Uint8Array(0);
+    if (payload.length > 0) {
+      if (!(isLikelySmpp(payload) && dissectSmpp(payload, res))) {
+        const headStr = decodeAscii(payload.subarray(0, Math.min(24, payload.length)));
+        if (/^(GET |POST |PUT |DELETE |HTTP\/1\.)/.test(headStr)) {
+          res.protocols.add("HTTP"); res.appProto = "HTTP";
+          const firstLine = decodeUtf8OrLatin(payload.subarray(0, Math.min(180, payload.length))).split(/\r?\n/)[0];
+          res.info = firstLine;
+          res.layers.push({ name: "HTTP", fields: { "Заголовок": firstLine, "Тело": decodeUtf8OrLatin(payload.subarray(0, Math.min(1024, payload.length))) } });
+        } else res.info = `TCP [${flagNames.join(",")}] ${payload.length} B`;
+      }
+    } else res.info = `TCP [${flagNames.join(",")}]`;
+  } else if (proto === 132 && transOff + 12 <= ipEnd) {
+    res.protocols.add("SCTP"); res.appProto = "SCTP";
+    res.srcPort = readU16BE(raw, transOff); res.dstPort = readU16BE(raw, transOff + 2);
+    res.layers.push({ name: "SCTP", fields: { "Порт от": res.srcPort, "Порт кому": res.dstPort } });
+    let coff = transOff + 12, hasData = false;
+    while (coff + 4 <= ipEnd) {
+      const ctype = raw[coff], clen = readU16BE(raw, coff + 2);
+      if (clen < 4 || coff + clen > ipEnd) break;
+      if (ctype === 0 && clen >= 16) {
+        hasData = true;
+        if (readU32BE(raw, coff + 12) === 3) dissectM3ua(raw.subarray(coff + 16, coff + clen), res);
+        else res.info = `SCTP DATA ${clen - 16} B`;
+      } else if (!hasData) res.info = ctype === 3 ? "SCTP SACK" : `SCTP Chunk ${ctype}`;
+      coff += (clen + 3) & ~3;
+    }
+  } else if (proto === 17 && transOff + 8 <= ipEnd) {
+    res.protocols.add("UDP"); res.appProto = "UDP";
+    res.srcPort = readU16BE(raw, transOff); res.dstPort = readU16BE(raw, transOff + 2);
+    if (res.srcPort === 53 || res.dstPort === 53) { res.protocols.add("DNS"); res.appProto = "DNS"; }
+    res.info = `${res.appProto} ${res.srcPort} → ${res.dstPort}`;
+    res.layers.push({ name: "UDP", fields: { "Порт от": res.srcPort, "Порт кому": res.dstPort } });
+  }
+  return res;
+}
+
+function parseCaptureBuffer(buffer) {
+  const bytes = new Uint8Array(buffer);
+  if (bytes.length < 24) throw new Error("Файл слишком мал для PCAP/PCAPNG.");
+  const magicLE = readU32LE(bytes, 0), magicBE = readU32BE(bytes, 0);
+  const packets = [];
+
+  if (magicLE === 0x0A0D0D0A) {
+    let off = 0; const ifaces = [];
+    while (off + 12 <= bytes.length) {
+      const btype = readU32LE(bytes, off), blen = readU32LE(bytes, off + 4);
+      if (blen < 12 || off + blen > bytes.length) break;
+      const bodyStart = off + 8, bodyEnd = off + blen - 4;
+      if (btype === 1 && blen >= 20) {
+        const lt = readU16LE(bytes, bodyStart);
+        let tsUnit = 1000000;
+        let optOff = bodyStart + 8;
+        while (optOff + 4 <= bodyEnd) {
+          const optCode = readU16LE(bytes, optOff), optLen = readU16LE(bytes, optOff + 2);
+          optOff += 4;
+          if (optCode === 0 || optOff + optLen > bodyEnd) break;
+          if (optCode === 9 && optLen >= 1) {
+            const resol = bytes[optOff];
+            if ((resol & 0x80) === 0) tsUnit = Math.pow(10, resol);
+            else tsUnit = Math.pow(2, resol & 0x7F);
+          }
+          optOff += (optLen + 3) & ~3;
+        }
+        ifaces.push({ lt, tsUnit });
+      } else if (btype === 6 && blen >= 32) {
+        const ifId = readU32LE(bytes, bodyStart), tsH = readU32LE(bytes, bodyStart + 4), tsL = readU32LE(bytes, bodyStart + 8);
+        const capLen = readU32LE(bytes, bodyStart + 12), pktStart = bodyStart + 20, pktEnd = Math.min(bodyEnd, pktStart + capLen);
+        const iface = ifId < ifaces.length ? ifaces[ifId] : { lt: 1, tsUnit: 1000000 };
+        const tsBig = tsH * 4294967296 + tsL;
+        const tsSec = Math.floor(tsBig / iface.tsUnit);
+        const tsUsec = Math.floor(((tsBig % iface.tsUnit) / iface.tsUnit) * 1000000);
+        packets.push(dissectPacketBytes(bytes.subarray(pktStart, pktEnd), iface.lt, tsSec, tsUsec, packets.length));
+      }
+      off += blen;
+    }
+  } else if (magicLE === 0xA1B2C3D4 || magicLE === 0xA1B23C4D || magicBE === 0xA1B2C3D4 || magicBE === 0xA1B23C4D) {
+    const isBE = (magicBE === 0xA1B2C3D4 || magicBE === 0xA1B23C4D), isNano = (magicLE === 0xA1B23C4D || magicBE === 0xA1B23C4D);
+    const r32 = isBE ? readU32BE : readU32LE, linkType = r32(bytes, 20);
+    let off = 24;
+    while (off + 16 <= bytes.length) {
+      const tsSec = r32(bytes, off); let tsUsec = r32(bytes, off + 4);
+      if (isNano) tsUsec = Math.floor(tsUsec / 1000);
+      const inclLen = r32(bytes, off + 8); off += 16;
+      if (inclLen === 0 || off + inclLen > bytes.length) break;
+      packets.push(dissectPacketBytes(bytes.subarray(off, off + inclLen), linkType, tsSec, tsUsec, packets.length));
+      off += inclLen;
+    }
+  } else {
+    throw new Error(`Неизвестный формат дампа (Magic: 0x${magicLE.toString(16)}).`);
+  }
+  return packets;
+}
+
+/* ============================================================================
+ * 5. SMSC LATENCY, FIREWALL DELAY & ANOMALY DIAGNOSTICS ENGINE
+ * ============================================================================ */
+function buildSmsReassembly(packets) {
+  const groups = new Map();
+  for (const pkt of packets) {
+    if (!pkt.concat) continue;
+    const { ref, total, part } = pkt.concat;
+    const key = `${pkt.appProto}|${pkt.srcAddr}|${pkt.dstAddr}|${ref}|${total}`;
+    if (!groups.has(key)) {
+      groups.set(key, { key, proto: pkt.appProto, srcAddr: pkt.srcAddr || "-", srcIsAlpha: pkt.srcIsAlpha, dstAddr: pkt.dstAddr || "-", ref, total, partsMap: new Map(), hasError: false });
+    }
+    const g = groups.get(key);
+    if (pkt.hasError) g.hasError = true;
+    if (!g.partsMap.has(part)) g.partsMap.set(part, pkt);
+  }
+  const result = [];
+  for (const g of groups.values()) {
+    const parts = []; let fullText = "", missingCount = 0;
+    for (let i = 1; i <= g.total; i++) {
+      const p = g.partsMap.get(i);
+      if (p) { parts.push({ partNum: i, pkt: p }); fullText += p.smsText || ""; }
+      else { parts.push({ partNum: i, pkt: null }); missingCount++; fullText += ` [ЧАСТЬ ${i} ОТСУТСТВУЕТ] `; }
+    }
+    result.push({ ...g, parts, fullText, missingCount, complete: missingCount === 0 });
+  }
+  return result;
+}
+
+/* ============================================================================
+ * 5a. END-TO-END SMS MESSAGE LIFECYCLE & FLOW BUILDER
+ * ============================================================================ */
+function buildMessageFlows(packets, warnMs = 500) {
+  for (const p of packets) { p.flowId = null; p.flowRole = ""; }
+
+  // 1. Build TCAP dialogs & SMPP req/resp transactions
+  const tcapDialogs = new Map(); // otid -> dialog
+  const dtidToOtid = new Map();
+  const sriByImsi = new Map();
+  const sriByMsisdn = new Map();
+
+  const smppTxList = [];
+  const smppPending = new Map();
+  const smppByMsgId = new Map();
+  const smppByConcat = new Map();
+
+  for (const p of packets) {
+    if (p.tcapMeta) {
+      const { tcapType, otid, dtid, opCode, imsi, msisdn } = p.tcapMeta;
+      let dlg = null;
+      if (tcapType === "Begin" && otid) {
+        dlg = { id: "T_" + otid + "_" + p.id, otid, opCode, pkts: [p], msisdn: msisdn || p.dstAddr, imsi: imsi || "", srcAddr: p.srcAddr, dstAddr: p.dstAddr, srcIsAlpha: p.srcIsAlpha, concat: p.concat, smsText: p.smsText, hasError: p.hasError, isComplete: false, startMs: p.tMs, endMs: p.tMs };
+        tcapDialogs.set(dlg.id, dlg);
+        dtidToOtid.set(otid, dlg.id);
+      } else if (dtid && dtidToOtid.has(dtid)) {
+        dlg = tcapDialogs.get(dtidToOtid.get(dtid));
+        dlg.pkts.push(p);
+        dlg.endMs = p.tMs;
+        if (imsi && !dlg.imsi) dlg.imsi = imsi;
+        if (msisdn && !dlg.msisdn) dlg.msisdn = msisdn;
+        if (p.srcAddr && p.srcIsAlpha) { dlg.srcAddr = p.srcAddr; dlg.srcIsAlpha = true; }
+        if (p.smsText && !dlg.smsText) dlg.smsText = p.smsText;
+        if (p.hasError) dlg.hasError = true;
+        if (tcapType === "End" || tcapType === "Abort") dlg.isComplete = true;
+      }
+      if (dlg && dlg.opCode === 45) {
+        if (dlg.imsi) sriByImsi.set(dlg.imsi, dlg);
+        if (dlg.msisdn) sriByMsisdn.set(dlg.msisdn, dlg);
+      }
+    }
+
+    if (p.smppMeta) {
+      const { cmdName, isResp, seqNum, isDlr, msgId, receiptedId } = p.smppMeta;
+      if (cmdName === "submit_sm" || cmdName === "deliver_sm" || cmdName === "submit_sm_resp" || cmdName === "deliver_sm_resp") {
+        const ep1 = `${p.srcIp}:${p.srcPort}`, ep2 = `${p.dstIp}:${p.dstPort}`;
+        const pairKey = ep1 < ep2 ? `${ep1}<->${ep2}#${seqNum}` : `${ep2}<->${ep1}#${seqNum}`;
+        if (!isResp) {
+          const tx = { id: "S_" + p.id, pkts: [p], srcAddr: p.srcAddr, srcIsAlpha: p.srcIsAlpha, dstAddr: p.dstAddr, concat: p.concat, smsText: p.smsText, isDlr, receiptedId, msgId: "", hasError: p.hasError, isComplete: false, startMs: p.tMs, endMs: p.tMs };
+          smppTxList.push(tx);
+          smppPending.set(pairKey, tx);
+        } else if (smppPending.has(pairKey)) {
+          const tx = smppPending.get(pairKey);
+          tx.pkts.push(p);
+          tx.endMs = p.tMs;
+          if (msgId) { tx.msgId = msgId; smppByMsgId.set(msgId, tx); }
+          if (p.hasError) tx.hasError = true;
+          tx.isComplete = true;
+          smppPending.delete(pairKey);
+        }
+      }
+    }
+  }
+
+  const flows = [];
+  let flowSeq = 1;
+  const usedDialogs = new Set();
+
+  // 2. Correlate SS7 MAP flows (SRI-SM -> MT-FSM / MO-FSM, grouping multi-part)
+  const mapSmsDialogs = Array.from(tcapDialogs.values()).filter(d => d.opCode === 44 || d.opCode === 46);
+  const mapConcatGroups = new Map();
+
+  for (const d of mapSmsDialogs) {
+    if (d.concat) {
+      const ck = `${d.srcAddr}|${d.dstAddr || d.imsi}|${d.concat.ref}|${d.concat.total}`;
+      if (!mapConcatGroups.has(ck)) mapConcatGroups.set(ck, []);
+      mapConcatGroups.get(ck).push(d);
+    } else {
+      mapConcatGroups.set(d.id, [d]);
+    }
+  }
+
+  for (const dlgGroup of mapConcatGroups.values()) {
+    const pkts = [];
+    let sriDlg = null;
+    const first = dlgGroup[0];
+    if (first.opCode === 44) {
+      if (first.imsi && sriByImsi.has(first.imsi)) sriDlg = sriByImsi.get(first.imsi);
+      else if (first.msisdn && sriByMsisdn.has(first.msisdn)) sriDlg = sriByMsisdn.get(first.msisdn);
+      if (sriDlg && !usedDialogs.has(sriDlg.id) && Math.abs(first.startMs - sriDlg.startMs) <= 120000) {
+        usedDialogs.add(sriDlg.id);
+        pkts.push(...sriDlg.pkts);
+      }
+    }
+    let text = "", hasError = sriDlg ? sriDlg.hasError : false, allComplete = true;
+    const tids = new Set();
+    if (sriDlg) tids.add(sriDlg.otid);
+    dlgGroup.sort((a, b) => (a.concat ? a.concat.part : 0) - (b.concat ? b.concat.part : 0) || a.startMs - b.startMs);
+    for (const d of dlgGroup) {
+      usedDialogs.add(d.id);
+      pkts.push(...d.pkts);
+      if (d.smsText) text += d.smsText;
+      if (d.hasError) hasError = true;
+      if (!d.isComplete) allComplete = false;
+      tids.add(d.otid);
+    }
+    pkts.sort((a, b) => a.id - b.id);
+    const srcAddr = dlgGroup.find(d => d.srcIsAlpha)?.srcAddr || first.srcAddr || (sriDlg?.srcAddr) || "-";
+    const srcIsAlpha = dlgGroup.some(d => d.srcIsAlpha);
+    const dstAddr = first.msisdn || first.dstAddr || (sriDlg?.msisdn) || first.imsi || "-";
+    flows.push(finalizeFlow(flowSeq++, "GSM MAP", srcAddr, srcIsAlpha, dstAddr, text, pkts, hasError, allComplete, Array.from(tids).join(" "), "", warnMs));
+  }
+
+  // 3. Correlate SMPP flows (submit_sm + resp + multi-part + DLR)
+  const smppGroups = new Map();
+  const usedSmppTx = new Set();
+  for (const tx of smppTxList) {
+    if (tx.isDlr && tx.receiptedId && smppByMsgId.has(tx.receiptedId)) {
+      const origTx = smppByMsgId.get(tx.receiptedId);
+      origTx.dlrTx = tx;
+      usedSmppTx.add(tx.id);
+    }
+  }
+
+  for (const tx of smppTxList) {
+    if (usedSmppTx.has(tx.id)) continue;
+    if (tx.concat) {
+      const ck = `SMPP|${tx.srcAddr}|${tx.dstAddr}|${tx.concat.ref}|${tx.concat.total}`;
+      if (!smppGroups.has(ck)) smppGroups.set(ck, []);
+      smppGroups.get(ck).push(tx);
+    } else {
+      smppGroups.set(tx.id, [tx]);
+    }
+  }
+
+  for (const txGroup of smppGroups.values()) {
+    txGroup.sort((a, b) => (a.concat ? a.concat.part : 0) - (b.concat ? b.concat.part : 0) || a.startMs - b.startMs);
+    const pkts = [];
+    let text = "", hasError = false, allComplete = true;
+    const msgIds = [];
+    for (const tx of txGroup) {
+      pkts.push(...tx.pkts);
+      if (tx.smsText) text += tx.smsText;
+      if (tx.hasError) hasError = true;
+      if (!tx.isComplete) allComplete = false;
+      if (tx.msgId) msgIds.push(tx.msgId);
+      if (tx.dlrTx) {
+        pkts.push(...tx.dlrTx.pkts);
+        if (tx.dlrTx.hasError) hasError = true;
+        if (!tx.dlrTx.isComplete) allComplete = false;
+      }
+    }
+    pkts.sort((a, b) => a.id - b.id);
+    const first = txGroup[0];
+    flows.push(finalizeFlow(flowSeq++, "SMPP", first.srcAddr || "-", first.srcIsAlpha, first.dstAddr || "-", text, pkts, hasError, allComplete, "", msgIds.join(" "), warnMs));
+  }
+
+  flows.sort((a, b) => a.startPktId - b.startPktId);
+  return flows;
+}
+
+function finalizeFlow(id, proto, srcAddr, srcIsAlpha, dstAddr, text, pkts, hasError, isComplete, tids, msgIds, warnMs) {
+  const startMs = pkts[0].tMs;
+  const endMs = pkts[pkts.length - 1].tMs;
+  const durationMs = Math.max(0, endMs - startMs);
+  let hasDelay = false;
+
+  const events = pkts.map((p, idx) => {
+    const role = idx === 0 ? "START" : (idx === pkts.length - 1 ? "END" : "STEP");
+    if (!p.flowId) { p.flowId = id; p.flowRole = role; }
+    const tFromStartMs = Math.max(0, p.tMs - startMs);
+    const tFromPrevMs = idx === 0 ? 0 : Math.max(0, p.tMs - pkts[idx - 1].tMs);
+    if (tFromPrevMs >= warnMs || (p.rttMs !== null && p.rttMs >= warnMs)) hasDelay = true;
+    return { pkt: p, role, tFromStartMs, tFromPrevMs };
+  });
+
+  const lastPkt = pkts[pkts.length - 1];
+  let status = "ok", statusLabel = "Завершено (OK)";
+  if (hasError) { status = "err"; statusLabel = lastPkt.errText || "Ошибка"; }
+  else if (!isComplete) { status = "incomplete"; statusLabel = "Нет завершения"; }
+
+  return {
+    id, proto, srcAddr, srcIsAlpha, dstAddr, text,
+    pkts, events,
+    startPktId: pkts[0].id, endPktId: lastPkt.id,
+    startTime: pkts[0].timeStr, endTime: lastPkt.timeStr,
+    durationMs, hasError, hasDelay, isComplete, status, statusLabel,
+    tids, msgIds
+  };
+}
+
+function analyzeDiagnostics(packets, reassembledSms, warnMs = 500) {
+  if (!packets.length) return { kpi: {}, findings: [] };
+
+  const lastTMs = packets[packets.length - 1].tMs;
+  const tcapBegins = new Map();
+  const smppReqs = new Map();
+  const lastSriByMsisdn = new Map();
+  const msisdnAttempts = new Map();
+
+  const allRtts = [];
+  const delayedPkts = [];
+  const firewallDelays = [];
+  const timeouts = [];
+  const throttlingPkts = [];
+  const routingErrPkts = [];
+  const screeningPkts = [];
+  const abortPkts = [];
+
+  for (const p of packets) {
+    p.rttMs = null; p.pairedPktId = null; p.isTimeout = false; p.isFirewallDelay = false; p.delayHint = "";
+
+    // 1. TCAP RTT matching
+    if (p.tcapMeta) {
+      const { tcapType, otid, dtid, opCode } = p.tcapMeta;
+      if (tcapType === "Begin" && otid) {
+        tcapBegins.set(otid, p);
+      } else if (dtid && tcapBegins.has(dtid)) {
+        const req = tcapBegins.get(dtid);
+        const rtt = p.tMs - req.tMs;
+        if (rtt >= 0) {
+          p.rttMs = rtt; p.pairedPktId = req.id;
+          req.rttMs = rtt; req.pairedPktId = p.id;
+          allRtts.push(rtt);
+          if (rtt >= warnMs) {
+            p.delayHint = `Долгий ответ TCAP (${rtt.toFixed(0)} мс на запрос #${req.id})`;
+            delayedPkts.push({ pkt: p, rtt, label: `${req.info} → ${p.info}` });
+          }
+        }
+        if (tcapType === "End" || tcapType === "Abort") tcapBegins.delete(dtid);
+      }
+
+      // Track SRI-SM -> MT-FSM Firewall/Routing gap per MSISDN
+      if (opCode === 45 && p.dstAddr) {
+        lastSriByMsisdn.set(p.dstAddr, p);
+      } else if (opCode === 44 && p.dstAddr && tcapType === "Begin") {
+        if (lastSriByMsisdn.has(p.dstAddr)) {
+          const sri = lastSriByMsisdn.get(p.dstAddr);
+          const gap = p.tMs - sri.tMs;
+          if (gap >= warnMs && gap <= 60000) {
+            p.isFirewallDelay = true;
+            p.delayHint = `Задержка между SRI (#${sri.id}) и MT-FSM: ${gap.toFixed(0)} мс (возможная задержка SMSFW/маршрутизации)`;
+            firewallDelays.push({ pkt: p, sriPkt: sri, gap });
+          }
+          lastSriByMsisdn.delete(p.dstAddr);
+        }
+        msisdnAttempts.set(p.dstAddr, (msisdnAttempts.get(p.dstAddr) || []).concat(p));
+      }
+    }
+
+    // 2. SMPP RTT matching
+    if (p.smppMeta) {
+      const { isResp, seqNum } = p.smppMeta;
+      const ep1 = `${p.srcIp}:${p.srcPort}`, ep2 = `${p.dstIp}:${p.dstPort}`;
+      const pairKey = ep1 < ep2 ? `${ep1}<->${ep2}#${seqNum}` : `${ep2}<->${ep1}#${seqNum}`;
+      if (!isResp) {
+        smppReqs.set(pairKey, p);
+      } else if (smppReqs.has(pairKey)) {
+        const req = smppReqs.get(pairKey);
+        const rtt = p.tMs - req.tMs;
+        if (rtt >= 0) {
+          p.rttMs = rtt; p.pairedPktId = req.id;
+          req.rttMs = rtt; req.pairedPktId = p.id;
+          allRtts.push(rtt);
+          if (rtt >= warnMs) {
+            p.delayHint = `Долгий ответ SMPP (${rtt.toFixed(0)} мс на запрос #${req.id})`;
+            delayedPkts.push({ pkt: p, rtt, label: `${req.info} → ${p.info}` });
+          }
+        }
+        smppReqs.delete(pairKey);
+      }
+    }
+
+    // 3. Classify SMSC anomalies
+    const ec = Number(p.errCode);
+    if (p.hasError) {
+      if ([20, 88, 422, 1058, 4103, 4109, 4352, 8217, 8234].includes(ec)) throttlingPkts.push(p);
+      if (p.errCode === "UDTS" || [4363, 4367, 4369, 12301, 1109].includes(ec)) routingErrPkts.push(p);
+      if ([13, 14, 1107, 1108, 1114, 1115, 4364, 12302, 12304].includes(ec)) screeningPkts.push(p);
+      if (p.errCode === "TCAP_ABORT" || (p.smppMeta && p.smppMeta.cmdName === "generic_nack")) abortPkts.push(p);
+    }
+    if (p.tcpRst && (p.protocols.has("SMPP") || p.srcPort === 2775 || p.dstPort === 2775 || p.srcPort === 6200 || p.dstPort === 6200)) {
+      abortPkts.push(p);
+    }
+  }
+
+  // Unanswered requests with >= 3000ms remaining before end of dump
+  for (const req of tcapBegins.values()) {
+    if (lastTMs - req.tMs >= 3000) { req.isTimeout = true; timeouts.push(req); }
+  }
+  for (const req of smppReqs.values()) {
+    if (lastTMs - req.tMs >= 3000) { req.isTimeout = true; timeouts.push(req); }
+  }
+
+  // Retries / Loops (>= 4 MT-FSM to same MSISDN)
+  const retryTargets = [];
+  for (const [msisdn, list] of msisdnAttempts.entries()) {
+    if (list.length >= 4) retryTargets.push({ msisdn, count: list.length, pkts: list });
+  }
+  retryTargets.sort((a, b) => b.count - a.count);
+
+  const incompleteSms = reassembledSms.filter(s => !s.complete);
+  allRtts.sort((a, b) => a - b);
+  const medianRtt = allRtts.length ? allRtts[Math.floor(allRtts.length / 2)] : 0;
+  const maxRtt = allRtts.length ? allRtts[allRtts.length - 1] : 0;
+
+  const findings = [];
+  if (delayedPkts.length) {
+    delayedPkts.sort((a, b) => b.rtt - a.rtt);
+    findings.push({
+      id: "high-rtt", severity: "crit", title: `Задержки ответов (RTT ≥ ${warnMs} мс)`, count: delayedPkts.length,
+      desc: "Транзакции TCAP/SMPP, где ответ от встречного узла (MSC/HLR/SMSC/SMSFW) шёл дольше заданного порога.",
+      pktIds: delayedPkts.map(x => x.pkt.id),
+      samples: delayedPkts.slice(0, 6).map(x => ({ pktId: x.pkt.id, left: `#${x.pkt.id} (${x.pkt.timeStr}) • ${x.pkt.dstAddr || x.pkt.srcAddr || x.pkt.appProto}`, right: `${(x.rtt / 1000).toFixed(2)} с (${x.rtt.toFixed(0)} мс)` }))
+    });
+  }
+  if (firewallDelays.length) {
+    firewallDelays.sort((a, b) => b.gap - a.gap);
+    findings.push({
+      id: "fw-delay", severity: "warn", title: "Задержки между SRI-SM и MT-FSM (возможная задержка SMSFW)", count: firewallDelays.length,
+      desc: "Между запросом маршрутизации SRI-SM и отправкой MT-FSM на один и тот же MSISDN прошло больше порога. Часто указывает на задержку внутри SMS Firewall, очереди SFE или антиспам-проверки.",
+      pktIds: firewallDelays.map(x => x.pkt.id),
+      samples: firewallDelays.slice(0, 6).map(x => ({ pktId: x.pkt.id, left: `SRI #${x.sriPkt.id} → MT #${x.pkt.id} • ${x.pkt.dstAddr}`, right: `+${x.gap.toFixed(0)} мс` }))
+    });
+  }
+  if (timeouts.length) {
+    findings.push({
+      id: "timeouts", severity: "crit", title: "Транзакции без ответа (Таймауты)", count: timeouts.length,
+      desc: "Запросы TCAP Begin или SMPP, на которые не пришёл ответ в течение ≥ 3 сек до конца дампа. Возможна потеря пакета, зависание узла или обрыв канала.",
+      pktIds: timeouts.map(p => p.id),
+      samples: timeouts.slice(0, 6).map(p => ({ pktId: p.id, left: `#${p.id} (${p.timeStr}) • ${p.info}`, right: p.dstAddr || p.dstIp }))
+    });
+  }
+  if (throttlingPkts.length) {
+    findings.push({
+      id: "throttling", severity: "crit", title: "Троттлинг и переполнение очередей", count: throttlingPkts.length,
+      desc: "Обнаружены ошибки превышения TPS/лицензии или переполнения очередей (ESME_RTHROTTLED, ESME_RMSGQFUL, MAP 4103/4109/4352/8217/8234).",
+      pktIds: throttlingPkts.map(p => p.id),
+      samples: throttlingPkts.slice(0, 6).map(p => ({ pktId: p.id, left: `#${p.id} • ${p.errText}`, right: p.dstAddr || p.srcAddr }))
+    });
+  }
+  if (routingErrPkts.length) {
+    findings.push({
+      id: "routing", severity: "crit", title: "Проблемы маршрутизации / SCCP UDTS", count: routingErrPkts.length,
+      desc: "Возвраты SCCP (UDTS/XUDTS) или ошибки отсутствия маршрута / GT трансляции (4363, 4367, 12301).",
+      pktIds: routingErrPkts.map(p => p.id),
+      samples: routingErrPkts.slice(0, 6).map(p => ({ pktId: p.id, left: `#${p.id} • ${p.errText}`, right: `${p.srcAddr} → ${p.dstAddr}` }))
+    });
+  }
+  if (retryTargets.length) {
+    const allRetryPkts = retryTargets.flatMap(r => r.pkts);
+    findings.push({
+      id: "retries", severity: "warn", title: "Частые повторные попытки доставки (Ретраи / Петли)", count: retryTargets.length,
+      desc: "Абоненты, на которых зафиксировано 4 и более попыток MT-FSM в одном дампе. Проверьте статус доставки или возможную петлю маршрутизации.",
+      pktIds: allRetryPkts.map(p => p.id),
+      samples: retryTargets.slice(0, 6).map(r => ({ pktId: r.pkts[0].id, left: `MSISDN ${r.msisdn}`, right: `${r.count} попыток MT-FSM` }))
+    });
+  }
+  if (screeningPkts.length) {
+    findings.push({
+      id: "screening", severity: "info", title: "Блокировки скринингом / Фаерволом", count: screeningPkts.length,
+      desc: "Отклонения по правилам скрининга, чёрным спискам или CallBarred.",
+      pktIds: screeningPkts.map(p => p.id),
+      samples: screeningPkts.slice(0, 6).map(p => ({ pktId: p.id, left: `#${p.id} • ${p.errText}`, right: `${p.srcAddr} → ${p.dstAddr}` }))
+    });
+  }
+  if (incompleteSms.length) {
+    const incPkts = incompleteSms.flatMap(s => s.parts.filter(x => x.pkt).map(x => x.pkt.id));
+    findings.push({
+      id: "incomplete-sms", severity: "warn", title: "Неполные составные SMS (потеряны части)", count: incompleteSms.length,
+      desc: "Составные сообщения (UDH/SAR), для которых в дампе присутствуют не все сегменты.",
+      pktIds: incPkts,
+      samples: incompleteSms.slice(0, 6).map(s => ({ pktId: s.parts.find(x => x.pkt).pkt.id, left: `${s.srcAddr} → ${s.dstAddr} (Ref=${s.ref})`, right: `${s.total - s.missingCount}/${s.total} частей` }))
+    });
+  }
+  if (abortPkts.length) {
+    findings.push({
+      id: "aborts", severity: "warn", title: "Разрывы диалогов и сессий (TCAP Abort / NACK / RST)", count: abortPkts.length,
+      desc: "Аварийное прерывание TCAP-диалогов, SMPP generic_nack или TCP RST на сигнальных портах.",
+      pktIds: abortPkts.map(p => p.id),
+      samples: abortPkts.slice(0, 6).map(p => ({ pktId: p.id, left: `#${p.id} • ${p.info}`, right: p.errText || "TCP RST" }))
+    });
+  }
+
+  return {
+    kpi: {
+      matchedTx: allRtts.length,
+      medianRtt, maxRtt,
+      delayedCount: delayedPkts.length + firewallDelays.length,
+      timeoutCount: timeouts.length,
+      totalErrors: packets.filter(p => p.hasError).length
+    },
+    findings
+  };
+}
+
+/* ============================================================================
+ * 6. APPLICATION STATE & UI CONTROLLER
+ * ============================================================================ */
+const state = {
+  allPackets: [],
+  filteredPackets: [],
+  reassembledSms: [],
+  messageFlows: [],
+  selectedFlowId: null,
+  diagnostics: { kpi: {}, findings: [] },
+  protoCounts: new Map(),
+  selectedProtos: new Set(),
+  selectedPacketId: null,
+  customIdFilter: null,
+  rowHeight: 29
+};
+
+const $ = id => document.getElementById(id);
+function escapeHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function highlightMatch(text, query) {
+  const safe = escapeHtml(text);
+  if (!query) return safe;
+  try { return safe.replace(new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi"), '<mark class="hl">$1</mark>'); }
+  catch { return safe; }
+}
+function fmtMs(ms) {
+  if (ms === null || ms === undefined) return "";
+  return ms >= 1000 ? (ms / 1000).toFixed(2) + " с" : ms.toFixed(0) + " мс";
+}
+function protoTagClass(p) {
+  if (p === "SMPP") return "tag-smpp";
+  if (p === "GSM MAP" || p === "TCAP" || p === "SCCP" || p === "M3UA") return "tag-map";
+  return "";
+}
+
+function loadFile(file) {
+  if (!file) return;
+  const t0 = performance.now();
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const packets = parseCaptureBuffer(e.target.result);
+      const dt = (performance.now() - t0).toFixed(0);
+      state.allPackets = packets;
+      state.customIdFilter = null;
+      state.selectedPacketId = packets.length ? packets[0].id : null;
+
+      const counts = new Map(), alphaSet = new Map(), errSet = new Map();
+      for (const p of packets) {
+        for (const pr of p.protocols) counts.set(pr, (counts.get(pr) || 0) + 1);
+        if (p.srcIsAlpha && p.srcAddr) alphaSet.set(p.srcAddr, (alphaSet.get(p.srcAddr) || 0) + 1);
+        if (p.hasError && p.errText) errSet.set(p.errCode || p.errText, (errSet.get(p.errCode || p.errText) || 0) + 1);
+      }
+      state.protoCounts = counts;
+      state.selectedProtos = new Set(counts.keys());
+      state.reassembledSms = buildSmsReassembly(packets);
+      runDiagnostics();
+      state.messageFlows = buildMessageFlows(packets, Math.max(10, Number($("delayWarnInput").value) || 500));
+      state.selectedFlowId = state.messageFlows.length ? state.messageFlows[0].id : null;
+
+      $("dropzone").style.display = "none";
+      $("packetView").style.display = "flex";
+      $("headerMeta").innerHTML = `
+        <span class="meta-pill">📄 ${escapeHtml(file.name)}</span>
+        <span class="meta-pill">${(file.size / 1024).toFixed(1)} KB</span>
+        <span class="meta-pill">${packets.length.toLocaleString()} пакетов (${dt} мс)</span>
+      `;
+
+      renderProtocolCheckboxes();
+      renderQuickChips(alphaSet, errSet);
+      applyFilters();
+      renderFlowsTab();
+      renderReassemblyTab();
+      renderStatsTab();
+      if (state.selectedPacketId) selectPacket(state.selectedPacketId);
+    } catch (err) { alert("Ошибка разбора дампа: " + err.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function runDiagnostics() {
+  const warnMs = Math.max(10, Number($("delayWarnInput").value) || 500);
+  state.diagnostics = analyzeDiagnostics(state.allPackets, state.reassembledSms, warnMs);
+  const badge = $("badgeDiag");
+  const totalIssues = state.diagnostics.findings.length;
+  badge.textContent = totalIssues;
+  badge.classList.toggle("alert", totalIssues > 0);
+  renderDiagnosticsTab();
+}
+
+function renderProtocolCheckboxes() {
+  const list = $("protoList");
+  const sorted = Array.from(state.protoCounts.entries()).sort((a, b) => b[1] - a[1]);
+  list.innerHTML = sorted.map(([proto, count]) => `
+    <div class="proto-item">
+      <label><input type="checkbox" class="proto-cb" value="${escapeHtml(proto)}" ${state.selectedProtos.has(proto) ? "checked" : ""}>
+        <span class="tag ${protoTagClass(proto)}">${escapeHtml(proto)}</span>
+      </label>
+      <span class="proto-count">${count.toLocaleString()}</span>
+    </div>
+  `).join("");
+  list.querySelectorAll(".proto-cb").forEach(cb => {
+    cb.addEventListener("change", () => {
+      if (cb.checked) state.selectedProtos.add(cb.value); else state.selectedProtos.delete(cb.value);
+      applyFilters();
+    });
+  });
+}
+
+function renderQuickChips(alphaSet, errSet) {
+  const sec = $("quickChipsSection");
+  if (!alphaSet.size && !errSet.size) { sec.style.display = "none"; return; }
+  sec.style.display = "flex";
+  const topAlphas = Array.from(alphaSet.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  $("alphaChips").innerHTML = topAlphas.map(([a, c]) => `<span class="chip alpha" data-alpha="${escapeHtml(a)}">${escapeHtml(a)} (${c})</span>`).join("") || '<span style="color:var(--text-muted);font-size:11px;">Нет</span>';
+  const topErrs = Array.from(errSet.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  $("errorChips").innerHTML = topErrs.map(([e, c]) => `<span class="chip err" data-err="${escapeHtml(e)}">Err ${escapeHtml(e)} (${c})</span>`).join("") || '<span style="color:var(--text-muted);font-size:11px;">Нет</span>';
+
+  $("alphaChips").querySelectorAll(".chip").forEach(el => el.addEventListener("click", () => { $("filterAlpha").value = el.dataset.alpha; applyFilters(); }));
+  $("errorChips").querySelectorAll(".chip").forEach(el => el.addEventListener("click", () => { $("filterText").value = el.dataset.err; $("onlyErrorsCheck").checked = true; applyFilters(); }));
+}
+
+function applyFilters() {
+  const srcQ = $("filterSrc").value.trim().toLowerCase();
+  const dstQ = $("filterDst").value.trim().toLowerCase();
+  const alphaQ = $("filterAlpha").value.trim().toLowerCase();
+  const textQ = $("filterText").value.trim().toLowerCase();
+  const warnMs = Math.max(10, Number($("delayWarnInput").value) || 500);
+  const onlyAlpha = $("onlyAlphaCheck").checked;
+  const onlyDelayed = $("onlyDelayedCheck").checked;
+  const onlyErrors = $("onlyErrorsCheck").checked;
+  const onlyMulti = $("onlyMultipartCheck").checked;
+  const useProtoFilter = state.selectedProtos.size < state.protoCounts.size;
+
+  state.filteredPackets = state.allPackets.filter(p => {
+    if (state.customIdFilter && !state.customIdFilter.has(p.id)) return false;
+    if (useProtoFilter) {
+      let ok = false;
+      for (const pr of p.protocols) { if (state.selectedProtos.has(pr)) { ok = true; break; } }
+      if (!ok) return false;
+    }
+    if (srcQ && !p.srcAddr.toLowerCase().includes(srcQ)) return false;
+    if (dstQ && !p.dstAddr.toLowerCase().includes(dstQ)) return false;
+    if (alphaQ && !(p.srcIsAlpha && p.srcAddr.toLowerCase().includes(alphaQ))) return false;
+    if (onlyAlpha && !p.srcIsAlpha) return false;
+    if (onlyDelayed && !((p.rttMs !== null && p.rttMs >= warnMs) || p.isFirewallDelay || p.isTimeout)) return false;
+    if (onlyErrors && !p.hasError) return false;
+    if (onlyMulti && !p.concat) return false;
+    if (textQ) {
+      const hay = `${p.id} ${p.appProto} ${p.srcIp}:${p.srcPort} ${p.dstIp}:${p.dstPort} ${p.srcAddr} ${p.dstAddr} ${p.info} ${p.smsText} ${p.errText} ${p.errCode}`.toLowerCase();
+      if (!hay.includes(textQ)) return false;
+    }
+    return true;
+  });
+
+  $("badgePackets").textContent = state.filteredPackets.length;
+  $("filterSummary").innerHTML = state.customIdFilter
+    ? `Выборка из диагностики: <b>${state.filteredPackets.length}</b> <button class="link-btn" id="btnClearCustom">Сбросить выборку</button>`
+    : `Показано <b>${state.filteredPackets.length.toLocaleString()}</b> из ${state.allPackets.length.toLocaleString()}`;
+  if ($("btnClearCustom")) $("btnClearCustom").addEventListener("click", () => { state.customIdFilter = null; applyFilters(); });
+
+  $("pktSpacer").style.height = (state.filteredPackets.length * state.rowHeight) + "px";
+  $("pktViewport").scrollTop = 0;
+  renderVisibleRows();
+}
+
+function renderVisibleRows() {
+  const vp = $("pktViewport"), rowsEl = $("pktRows"), list = state.filteredPackets;
+  if (!list.length) {
+    rowsEl.style.transform = "translateY(0px)";
+    rowsEl.innerHTML = '<div class="empty-state">Нет пакетов по выбранным фильтрам</div>';
+    return;
+  }
+  const warnMs = Math.max(10, Number($("delayWarnInput").value) || 500);
+  const start = Math.max(0, Math.floor(vp.scrollTop / state.rowHeight) - 6);
+  const end = Math.min(list.length, Math.ceil((vp.scrollTop + (vp.clientHeight || 500)) / state.rowHeight) + 6);
+
+  const srcQ = $("hlSrcToggle").checked ? $("filterSrc").value.trim() : "";
+  const dstQ = $("hlDstToggle").checked ? $("filterDst").value.trim() : "";
+  const alphaQ = $("hlAlphaToggle").checked ? $("filterAlpha").value.trim() : "";
+  const textQ = $("filterText").value.trim();
+
+  const selPkt = state.selectedPacketId ? state.allPackets.find(x => x.id === state.selectedPacketId) : null;
+  const activeFlowId = selPkt ? selPkt.flowId : null;
+
+  rowsEl.style.transform = `translateY(${start * state.rowHeight}px)`;
+  let html = "";
+  for (let i = start; i < end; i++) {
+    const p = list[i];
+    const isSel = p.id === state.selectedPacketId;
+    const inActiveFlow = activeFlowId && p.flowId === activeFlowId;
+    const isDelayed = (p.rttMs !== null && p.rttMs >= warnMs) || p.isFirewallDelay || p.isTimeout;
+    const hlMatch = (srcQ && p.srcAddr.toLowerCase().includes(srcQ.toLowerCase())) ||
+                    (dstQ && p.dstAddr.toLowerCase().includes(dstQ.toLowerCase())) ||
+                    (alphaQ && p.srcIsAlpha && p.srcAddr.toLowerCase().includes(alphaQ.toLowerCase()));
+
+    const srcHtml = p.srcAddr
+      ? (p.srcIsAlpha ? `<span class="tag tag-alpha">${highlightMatch(p.srcAddr, alphaQ || srcQ)}</span>` : `<span>${highlightMatch(p.srcAddr, srcQ)}</span>`)
+      : '<span style="color:var(--text-muted)">—</span>';
+    const dstHtml = p.dstAddr ? `<span>${highlightMatch(p.dstAddr, dstQ)}</span>` : '<span style="color:var(--text-muted)">—</span>';
+
+    let rttHtml = '<span style="color:var(--text-muted)">—</span>';
+    if (p.isTimeout) rttHtml = '<span class="tag tag-err">нет ответа</span>';
+    else if (p.isFirewallDelay) rttHtml = `<span class="tag tag-warn" title="${escapeHtml(p.delayHint)}">FW delay</span>`;
+    else if (p.rttMs !== null) {
+      if (p.rttMs >= warnMs * 2) rttHtml = `<span class="tag tag-err">${fmtMs(p.rttMs)}</span>`;
+      else if (p.rttMs >= warnMs) rttHtml = `<span class="tag tag-warn">${fmtMs(p.rttMs)}</span>`;
+      else rttHtml = `<span style="color:var(--text-secondary)">${fmtMs(p.rttMs)}</span>`;
+    }
+
+    let flowMarker = "";
+    if (inActiveFlow) {
+      if (p.flowRole === "START") flowMarker = '<span class="flow-pill flow-start">▶ НАЧАЛО</span>';
+      else if (p.flowRole === "END") flowMarker = `<span class="flow-pill ${p.hasError ? "flow-end-err" : "flow-end"}">■ КОНЕЦ</span>`;
+      else flowMarker = '<span class="flow-pill flow-step">• ШАГ</span>';
+    }
+
+    const statusHtml = p.hasError
+      ? `<span class="tag tag-err" title="${escapeHtml(p.errDesc)}">${escapeHtml(p.errText)}</span>`
+      : (p.statusText ? `<span class="tag-ok">${escapeHtml(p.statusText)}</span>` : "");
+    const partHtml = p.concat ? `<span class="tag tag-part">${p.concat.part}/${p.concat.total}</span>` : "";
+
+    html += `<div class="pkt-row${isSel ? " selected" : ""}${inActiveFlow && !isSel ? " flow-member" : ""}${p.hasError ? " has-error" : (isDelayed ? " has-delay" : "")}${hlMatch && !p.hasError && !isDelayed && !inActiveFlow ? " hl-match" : ""}" data-id="${p.id}">
+      <div class="pkt-cell" style="color:var(--text-muted)">${p.id}</div>
+      <div class="pkt-cell" style="color:var(--text-secondary)">${p.timeStr}</div>
+      <div class="pkt-cell"><span class="tag ${protoTagClass(p.appProto)}">${escapeHtml(p.appProto)}</span></div>
+      <div class="pkt-cell" style="color:var(--text-secondary)">${escapeHtml(p.srcIp)}${p.srcPort ? ":" + p.srcPort : ""}</div>
+      <div class="pkt-cell" style="color:var(--text-secondary)">${escapeHtml(p.dstIp)}${p.dstPort ? ":" + p.dstPort : ""}</div>
+      <div class="pkt-cell">${srcHtml}</div>
+      <div class="pkt-cell">${dstHtml}</div>
+      <div class="pkt-cell">${rttHtml}</div>
+      <div class="pkt-cell">${flowMarker}${partHtml}${highlightMatch(p.info, textQ)}</div>
+      <div class="pkt-cell">${statusHtml}</div>
+    </div>`;
+  }
+  rowsEl.innerHTML = html;
+}
+
+function selectPacket(id) {
+  state.selectedPacketId = id;
+  renderVisibleRows();
+  const pkt = state.allPackets.find(p => p.id === id);
+  if (!pkt) return;
+
+  // Summary bar
+  const pairBtn = pkt.pairedPktId ? `<button class="btn btn-sm" id="btnJumpPair">⇄ К паре (#${pkt.pairedPktId})</button>` : "";
+  const flowObj = pkt.flowId ? state.messageFlows.find(f => f.id === pkt.flowId) : null;
+  const flowBtns = flowObj
+    ? `<button class="btn btn-sm" id="btnOpenFlow">🔗 Цепочка SMS (${flowObj.events.length} соб. • ${fmtMs(flowObj.durationMs)})</button>
+       <button class="btn btn-sm" id="btnIsolateFlow">🔎 Только эта цепочка</button>`
+    : "";
+  const rttBadge = pkt.rttMs !== null ? `<span class="meta-pill">RTT: ${fmtMs(pkt.rttMs)}</span>` : "";
+  const hint = pkt.delayHint ? `<span class="tag tag-warn">${escapeHtml(pkt.delayHint)}</span>` : (pkt.hasError ? `<span class="tag tag-err">${escapeHtml(pkt.errDesc || pkt.errText)}</span>` : "");
+  $("detailSummaryBar").innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <b>Пакет #${pkt.id}</b>
+      <span class="tag ${protoTagClass(pkt.appProto)}">${escapeHtml(pkt.appProto)}</span>
+      ${pkt.srcAddr || pkt.dstAddr ? `<span>${escapeHtml(pkt.srcAddr || "?")} → ${escapeHtml(pkt.dstAddr || "?")}</span>` : ""}
+      ${rttBadge} ${hint}
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">${flowBtns}${pairBtn}</div>
+  `;
+  if ($("btnOpenFlow")) {
+    $("btnOpenFlow").addEventListener("click", () => {
+      state.selectedFlowId = flowObj.id;
+      renderFlowsTab();
+      switchTab("flows");
+    });
+  }
+  if ($("btnIsolateFlow")) {
+    $("btnIsolateFlow").addEventListener("click", () => {
+      state.customIdFilter = new Set(flowObj.pkts.map(x => x.id));
+      applyFilters();
+    });
+  }
+  if ($("btnJumpPair")) {
+    $("btnJumpPair").addEventListener("click", () => {
+      const targetId = pkt.pairedPktId;
+      selectPacket(targetId);
+      const idx = state.filteredPackets.findIndex(x => x.id === targetId);
+      if (idx >= 0) $("pktViewport").scrollTop = Math.max(0, (idx - 3) * state.rowHeight);
+    });
+  }
+
+  // Tree
+  $("treePane").innerHTML = pkt.layers.map(layer => {
+    const kvs = Object.entries(layer.fields).map(([k, v]) => {
+      let cls = "";
+      if (k.includes("Ошибка") || (k === "Статус" && pkt.hasError)) cls = "err";
+      else if (k === "Статус" && !pkt.hasError) cls = "ok";
+      else if (k.includes("Отправитель") && pkt.srcIsAlpha) cls = "alpha";
+      return `<div class="tree-kv"><span class="tree-k">${escapeHtml(k)}:</span><span class="tree-v ${cls}">${escapeHtml(String(v))}</span></div>`;
+    }).join("");
+    return `<div class="tree-node"><div class="tree-head">▾ ${escapeHtml(layer.name)}</div><div class="tree-body">${kvs}</div></div>`;
+  }).join("") || '<div class="empty-state">Нет декодированных слоёв</div>';
+
+  $("treePane").querySelectorAll(".tree-head").forEach(h => h.addEventListener("click", () => h.parentElement.classList.toggle("collapsed")));
+
+  // Hex
+  const raw = pkt.raw;
+  let hexHtml = "";
+  for (let off = 0; off < raw.length; off += 16) {
+    let h = "", a = "";
+    for (let j = 0; j < 16; j++) {
+      if (off + j < raw.length) {
+        const b = raw[off + j];
+        h += b.toString(16).padStart(2, "0") + " ";
+        a += (b >= 32 && b < 127) ? escapeHtml(String.fromCharCode(b)) : ".";
+      } else h += "   ";
+      if (j === 7) h += " ";
+    }
+    hexHtml += `<div class="hex-line"><span class="hex-off">${off.toString(16).padStart(4,"0")}</span>  <span class="hex-bytes">${h}</span> <span class="hex-ascii">${a}</span></div>`;
+  }
+  $("hexPane").innerHTML = hexHtml;
+}
+
+function renderFlowsTab() {
+  const all = state.messageFlows;
+  $("badgeFlows").textContent = all.length;
+  const listEl = $("flowsList");
+  if (!all.length) {
+    listEl.innerHTML = '<div class="empty-state">SMS-сообщений не найдено в этом дампе</div>';
+    $("flowsDetail").innerHTML = '<div class="empty-state">Нет данных</div>';
+    return;
+  }
+  const q = $("flowSearchInput").value.trim().toLowerCase();
+  const onlyErr = $("flowOnlyErr").checked;
+  const onlyDelay = $("flowOnlyDelay").checked;
+  const onlyInc = $("flowOnlyIncomplete").checked;
+
+  const filtered = all.filter(f => {
+    if (onlyErr && !f.hasError) return false;
+    if (onlyDelay && !f.hasDelay) return false;
+    if (onlyInc && f.isComplete) return false;
+    if (q) {
+      const hay = `${f.srcAddr} ${f.dstAddr} ${f.text} ${f.tids} ${f.msgIds} ${f.statusLabel}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  $("flowCountInfo").textContent = `Найдено: ${filtered.length} из ${all.length}`;
+  const shown = filtered.slice(0, 400);
+  listEl.innerHTML = shown.map(f => {
+    const stClass = f.status === "err" ? "tag-err" : (f.status === "incomplete" ? "tag-warn" : "tag-smpp");
+    return `
+      <div class="flow-item ${f.id === state.selectedFlowId ? "selected" : ""}" data-flow-id="${f.id}">
+        <div class="flow-item-top">
+          <div style="display:flex;align-items:center;gap:6px;overflow:hidden;">
+            <span class="tag ${protoTagClass(f.proto)}">${escapeHtml(f.proto)}</span>
+            <span class="${f.srcIsAlpha ? "tag tag-alpha" : ""}">${escapeHtml(f.srcAddr)}</span>
+            <span style="color:var(--text-muted)">→</span>
+            <b>${escapeHtml(f.dstAddr)}</b>
+          </div>
+          <span class="tag ${stClass}">${escapeHtml(f.statusLabel)}</span>
+        </div>
+        <div class="flow-item-sub">
+          <span>#${f.startPktId} (${f.startTime}) → #${f.endPktId} (${f.endTime}) • <b>${f.events.length} соб.</b> • ${fmtMs(f.durationMs)}${f.hasDelay ? ' <span class="tag tag-warn">Задержка</span>' : ""}</span>
+        </div>
+        ${f.text ? `<div style="font-size:11.5px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">«${escapeHtml(f.text)}»</div>` : ""}
+      </div>
+    `;
+  }).join("") + (filtered.length > 400 ? `<div style="padding:10px;text-align:center;color:var(--text-muted);font-size:12px;">Показаны первые 400 сообщений. Уточните поиск.</div>` : "");
+
+  listEl.querySelectorAll(".flow-item").forEach(el => {
+    el.addEventListener("click", () => selectFlow(Number(el.dataset.flowId)));
+  });
+
+  if (state.selectedFlowId) selectFlow(state.selectedFlowId);
+}
+
+function selectFlow(flowId) {
+  state.selectedFlowId = flowId;
+  $("flowsList").querySelectorAll(".flow-item").forEach(el => el.classList.toggle("selected", Number(el.dataset.flowId) === flowId));
+  const f = state.messageFlows.find(x => x.id === flowId);
+  if (!f) return;
+
+  const warnMs = Math.max(10, Number($("delayWarnInput").value) || 500);
+  const stClass = f.status === "err" ? "tag-err" : (f.status === "incomplete" ? "tag-warn" : "tag-smpp");
+  $("flowsDetail").innerHTML = `
+    <div style="background:var(--bg-surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:14px;">
+          <span class="tag ${protoTagClass(f.proto)}">${escapeHtml(f.proto)}</span>
+          <b>${escapeHtml(f.srcAddr)} → ${escapeHtml(f.dstAddr)}</b>
+          <span class="tag ${stClass}">${escapeHtml(f.statusLabel)}</span>
+        </div>
+        <button class="btn btn-sm btn-primary" id="btnShowFlowInDump">🔎 Показать цепочку в дампе (${f.pkts.length})</button>
+      </div>
+      <div style="font-size:12px;color:var(--text-secondary);font-family:var(--font-mono);">
+        Начало: #${f.startPktId} (${f.startTime}) &nbsp;|&nbsp; Завершение: #${f.endPktId} (${f.endTime}) &nbsp;|&nbsp; Общее время: <b>${fmtMs(f.durationMs)}</b>
+      </div>
+      ${f.text ? `<div class="sms-text-box">${escapeHtml(f.text)}</div>` : ""}
+    </div>
+
+    <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);letter-spacing:0.5px;">Хронология событий (Начало → Завершение)</div>
+    <div class="timeline">
+      ${f.events.map(ev => {
+        const p = ev.pkt;
+        const roleCls = p.hasError ? "role-err" : (ev.role === "START" ? "role-start" : (ev.role === "END" ? "role-end" : ""));
+        const roleBadge = ev.role === "START"
+          ? '<span class="flow-pill flow-start">▶ НАЧАЛО</span>'
+          : (ev.role === "END" ? `<span class="flow-pill ${p.hasError ? "flow-end-err" : "flow-end"}">■ ЗАВЕРШЕНИЕ</span>` : '<span class="flow-pill flow-step">• ШАГ</span>');
+        const stepWarn = ev.tFromPrevMs >= warnMs;
+        return `
+          <div class="tl-step ${roleCls}" data-pkt="${p.id}">
+            <div class="tl-step-head">
+              <div>${roleBadge} <b>#${p.id}</b> ${escapeHtml(p.info)}</div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                ${ev.tFromPrevMs > 0 ? `<span class="tag ${stepWarn ? "tag-warn" : ""}">+${fmtMs(ev.tFromPrevMs)} шаг</span>` : ""}
+                <span class="meta-pill">+${fmtMs(ev.tFromStartMs)}</span>
+              </div>
+            </div>
+            <div class="tl-step-meta">
+              <span>${p.timeStr} • ${escapeHtml(p.srcIp)}:${p.srcPort} → ${escapeHtml(p.dstIp)}:${p.dstPort}</span>
+              <span>${p.hasError ? `<span style="color:var(--err)">${escapeHtml(p.errText)}</span>` : (p.statusText || "")}</span>
+            </div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+
+  $("btnShowFlowInDump").addEventListener("click", () => {
+    state.customIdFilter = new Set(f.pkts.map(x => x.id));
+    applyFilters();
+    switchTab("packets");
+    selectPacket(f.startPktId);
+  });
+
+  $("flowsDetail").querySelectorAll(".tl-step").forEach(step => {
+    step.addEventListener("click", () => {
+      state.customIdFilter = null;
+      applyFilters();
+      switchTab("packets");
+      const id = Number(step.dataset.pkt);
+      selectPacket(id);
+      const idx = state.filteredPackets.findIndex(x => x.id === id);
+      if (idx >= 0) $("pktViewport").scrollTop = Math.max(0, (idx - 3) * state.rowHeight);
+    });
+  });
+}
+
+function renderDiagnosticsTab() {
+  const wrap = $("diagWrap");
+  if (!state.allPackets.length) return;
+  const { kpi, findings } = state.diagnostics;
+
+  const kpiHtml = `
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-label">Транзакций с парой</div><div class="kpi-val">${(kpi.matchedTx || 0).toLocaleString()}</div><div class="kpi-sub">TCAP + SMPP</div></div>
+      <div class="kpi-card"><div class="kpi-label">Медиана RTT</div><div class="kpi-val">${fmtMs(kpi.medianRtt || 0)}</div><div class="kpi-sub">Типичное время ответа</div></div>
+      <div class="kpi-card"><div class="kpi-label">Макс. задержка</div><div class="kpi-val" style="color:${(kpi.maxRtt || 0) >= 1000 ? "var(--err)" : "var(--text)"}">${fmtMs(kpi.maxRtt || 0)}</div><div class="kpi-sub">Худший ответ в дампе</div></div>
+      <div class="kpi-card"><div class="kpi-label">Задержки (≥ порога)</div><div class="kpi-val" style="color:${kpi.delayedCount ? "var(--warn)" : "var(--ok)"}">${kpi.delayedCount || 0}</div><div class="kpi-sub">Ответы + SRI→MT-FSM</div></div>
+      <div class="kpi-card"><div class="kpi-label">Без ответа (Таймаут)</div><div class="kpi-val" style="color:${kpi.timeoutCount ? "var(--err)" : "var(--ok)"}">${kpi.timeoutCount || 0}</div><div class="kpi-sub">Запросы ≥ 3 с без ответа</div></div>
+      <div class="kpi-card"><div class="kpi-label">Ошибки в пакетах</div><div class="kpi-val" style="color:${kpi.totalErrors ? "var(--err)" : "var(--ok)"}">${(kpi.totalErrors || 0).toLocaleString()}</div><div class="kpi-sub">SMPP / MAP / SCCP</div></div>
+    </div>
+  `;
+
+  const cardsHtml = findings.length ? findings.map((f, idx) => `
+    <div class="diag-card sev-${f.severity}">
+      <div class="diag-head">
+        <div class="diag-title">
+          <span class="tag ${f.severity === "crit" ? "tag-err" : (f.severity === "warn" ? "tag-warn" : "tag-map")}">${f.count}</span>
+          <span>${escapeHtml(f.title)}</span>
+        </div>
+        <button class="btn btn-sm show-diag-btn" data-idx="${idx}">🔎 Показать в дампе</button>
+      </div>
+      <div class="diag-desc">${escapeHtml(f.desc)}</div>
+      <div class="diag-samples">
+        ${f.samples.map(s => `<div class="diag-sample-row" data-pkt="${s.pktId}"><span>${escapeHtml(s.left)}</span><span style="font-weight:600;">${escapeHtml(s.right)}</span></div>`).join("")}
+      </div>
+    </div>
+  `).join("") : '<div class="diag-card sev-info"><div class="diag-title">✅ Аномалий и критических задержек не обнаружено</div></div>';
+
+  wrap.innerHTML = kpiHtml + cardsHtml;
+
+  wrap.querySelectorAll(".show-diag-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const f = findings[Number(btn.dataset.idx)];
+      state.customIdFilter = new Set(f.pktIds);
+      applyFilters();
+      switchTab("packets");
+    });
+  });
+
+  wrap.querySelectorAll(".diag-sample-row").forEach(row => {
+    row.addEventListener("click", () => {
+      state.customIdFilter = null;
+      applyFilters();
+      switchTab("packets");
+      const id = Number(row.dataset.pkt);
+      selectPacket(id);
+      const idx = state.filteredPackets.findIndex(p => p.id === id);
+      if (idx >= 0) $("pktViewport").scrollTop = Math.max(0, (idx - 3) * state.rowHeight);
+    });
+  });
+}
+
+function renderReassemblyTab() {
+  const list = state.reassembledSms;
+  $("badgeSms").textContent = list.length;
+  const wrap = $("reasmWrap");
+  if (!list.length) { wrap.innerHTML = '<div class="empty-state">Составных (Multi-part) сообщений не найдено.</div>'; return; }
+  wrap.innerHTML = list.map(sms => `
+    <div class="sms-card ${!sms.complete ? "incomplete" : ""} ${sms.hasError ? "has-err" : ""}">
+      <div class="sms-card-head">
+        <div class="sms-card-meta">
+          <span class="tag ${protoTagClass(sms.proto)}">${escapeHtml(sms.proto)}</span>
+          <span>От: <span class="tag ${sms.srcIsAlpha ? "tag-alpha" : ""}">${escapeHtml(sms.srcAddr)}</span></span>
+          <span>Кому: <span class="tag">${escapeHtml(sms.dstAddr)}</span></span>
+          <span class="meta-pill">Ref: ${sms.ref}</span>
+          <span class="meta-pill">${sms.total - sms.missingCount} / ${sms.total} частей</span>
+          ${!sms.complete ? '<span class="tag tag-warn">Неполное</span>' : '<span class="tag tag-smpp">Собрано</span>'}
+        </div>
+        <button class="btn btn-sm jump-sms-btn" data-src="${escapeHtml(sms.srcAddr)}" data-dst="${escapeHtml(sms.dstAddr)}">🔎 Фильтровать в дампе</button>
+      </div>
+      <div class="sms-text-box">${escapeHtml(sms.fullText || "(пустой текст)")}</div>
+      <div class="sms-parts">
+        ${sms.parts.map(pt => pt.pkt
+          ? `<span class="part-pill ${pt.pkt.hasError ? "err" : ""}" data-pkt-id="${pt.pkt.id}">Часть ${pt.partNum} • #${pt.pkt.id} (${pt.pkt.timeStr})${pt.pkt.hasError ? " • " + escapeHtml(pt.pkt.errText) : ""}</span>`
+          : `<span class="part-pill missing">Часть ${pt.partNum} отсутствует</span>`
+        ).join("")}
+      </div>
+    </div>
+  `).join("");
+
+  wrap.querySelectorAll(".part-pill[data-pkt-id]").forEach(el => {
+    el.addEventListener("click", () => {
+      switchTab("packets");
+      const id = Number(el.dataset.pktId);
+      selectPacket(id);
+      const idx = state.filteredPackets.findIndex(p => p.id === id);
+      if (idx >= 0) $("pktViewport").scrollTop = Math.max(0, (idx - 3) * state.rowHeight);
+    });
+  });
+  wrap.querySelectorAll(".jump-sms-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      $("filterSrc").value = btn.dataset.src === "-" ? "" : btn.dataset.src;
+      $("filterDst").value = btn.dataset.dst === "-" ? "" : btn.dataset.dst;
+      applyFilters();
+      switchTab("packets");
+    });
+  });
+}
+
+function renderStatsTab() {
+  const wrap = $("statsWrap");
+  if (!state.allPackets.length) return;
+  const errCounts = new Map(), srcCounts = new Map(), dstCounts = new Map();
+  for (const p of state.allPackets) {
+    if (p.hasError) { const k = `${p.errText} — ${p.errDesc || ""}`; errCounts.set(k, (errCounts.get(k) || 0) + 1); }
+    if (p.srcAddr) srcCounts.set(p.srcAddr, (srcCounts.get(p.srcAddr) || 0) + 1);
+    if (p.dstAddr) dstCounts.set(p.dstAddr, (dstCounts.get(p.dstAddr) || 0) + 1);
+  }
+  const top = (m, n = 15) => Array.from(m.entries()).sort((a, b) => b[1] - a[1]).slice(0, n);
+  wrap.innerHTML = `
+    <div class="stat-card"><h3>Протоколы</h3>${top(state.protoCounts, 20).map(([k, v]) => `<div class="stat-row"><span class="tag ${protoTagClass(k)}">${escapeHtml(k)}</span><b>${v.toLocaleString()}</b></div>`).join("")}</div>
+    <div class="stat-card"><h3>Ошибки (${errCounts.size} типов)</h3>${top(errCounts, 20).map(([k, v]) => `<div class="stat-row"><span style="color:var(--err)">${escapeHtml(k)}</span><b>${v.toLocaleString()}</b></div>`).join("") || '<div style="color:var(--text-muted)">Ошибок нет</div>'}</div>
+    <div class="stat-card"><h3>Топ Отправителей</h3>${top(srcCounts).map(([k, v]) => `<div class="stat-row"><span class="tag ${isAlphaString(k,0) ? "tag-alpha" : ""}">${escapeHtml(k)}</span><b>${v.toLocaleString()}</b></div>`).join("")}</div>
+    <div class="stat-card"><h3>Топ Получателей</h3>${top(dstCounts).map(([k, v]) => `<div class="stat-row"><span class="tag">${escapeHtml(k)}</span><b>${v.toLocaleString()}</b></div>`).join("")}</div>
+  `;
+}
+
+function renderErrorsModal(query = "") {
+  const q = query.trim().toLowerCase(), rows = [];
+  for (const [code, obj] of Object.entries(SMPP_ERRORS)) rows.push({ cat: "SMPP", code, sym: obj.code, desc: `${obj.name} — ${obj.desc}` });
+  for (const [code, obj] of Object.entries(GSM_MAP_ERRORS)) rows.push({ cat: "MAP / SMSC", code, sym: obj.code, desc: obj.desc });
+  const filtered = q ? rows.filter(r => `${r.cat} ${r.code} ${r.sym} ${r.desc}`.toLowerCase().includes(q)) : rows;
+  $("errTableBody").innerHTML = filtered.map(r => `
+    <tr>
+      <td><span class="tag ${r.cat === "SMPP" ? "tag-smpp" : "tag-map"}">${r.cat}</span></td>
+      <td style="font-family:var(--font-mono);font-weight:700;">${escapeHtml(r.code)}</td>
+      <td style="font-family:var(--font-mono);color:var(--accent);">${escapeHtml(r.sym)}</td>
+      <td>${escapeHtml(r.desc)}</td>
+    </tr>
+  `).join("");
+}
+
+function switchTab(name) {
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+  document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === `tab-${name}`));
+}
+
+/* ============================================================================
+ * 7. EVENT LISTENERS
+ * ============================================================================ */
+$("btnOpenFile").addEventListener("click", () => $("fileInput").click());
+$("btnDropOpen").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+
+document.addEventListener("dragover", e => { e.preventDefault(); $("dropzone").classList.add("dragover"); });
+document.addEventListener("dragleave", () => $("dropzone").classList.remove("dragover"));
+document.addEventListener("drop", e => { e.preventDefault(); $("dropzone").classList.remove("dragover"); if (e.dataTransfer.files && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
+
+$("pktViewport").addEventListener("scroll", renderVisibleRows);
+window.addEventListener("resize", renderVisibleRows);
+$("pktRows").addEventListener("click", e => { const row = e.target.closest(".pkt-row"); if (row) selectPacket(Number(row.dataset.id)); });
+
+["filterSrc", "filterDst", "filterAlpha", "filterText"].forEach(id => $(id).addEventListener("input", applyFilters));
+["onlyAlphaCheck", "onlyDelayedCheck", "onlyErrorsCheck", "onlyMultipartCheck", "hlSrcToggle", "hlDstToggle", "hlAlphaToggle"].forEach(id => $(id).addEventListener("change", applyFilters));
+
+["flowSearchInput"].forEach(id => $(id).addEventListener("input", renderFlowsTab));
+["flowOnlyErr", "flowOnlyDelay", "flowOnlyIncomplete"].forEach(id => $(id).addEventListener("change", renderFlowsTab));
+
+$("delayWarnInput").addEventListener("change", () => {
+  document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b.dataset.ms === $("delayWarnInput").value));
+  if (state.allPackets.length) { runDiagnostics(); applyFilters(); }
+});
+document.querySelectorAll(".preset-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    $("delayWarnInput").value = btn.dataset.ms;
+    document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b === btn));
+    if (state.allPackets.length) { runDiagnostics(); applyFilters(); }
+  });
+});
+
+$("btnResetFilters").addEventListener("click", () => {
+  $("filterSrc").value = ""; $("filterDst").value = ""; $("filterAlpha").value = ""; $("filterText").value = "";
+  $("onlyAlphaCheck").checked = false; $("onlyDelayedCheck").checked = false; $("onlyErrorsCheck").checked = false; $("onlyMultipartCheck").checked = false;
+  state.customIdFilter = null;
+  state.selectedProtos = new Set(state.protoCounts.keys());
+  renderProtocolCheckboxes();
+  applyFilters();
+});
+
+$("btnProtoAll").addEventListener("click", () => { state.selectedProtos = new Set(state.protoCounts.keys()); renderProtocolCheckboxes(); applyFilters(); });
+$("btnProtoNone").addEventListener("click", () => { state.selectedProtos.clear(); renderProtocolCheckboxes(); applyFilters(); });
+$("btnProtoSmsc").addEventListener("click", () => {
+  const smscSet = new Set(["SMPP", "GSM MAP", "TCAP", "SCCP", "M3UA"]);
+  state.selectedProtos = new Set(Array.from(state.protoCounts.keys()).filter(p => smscSet.has(p)));
+  renderProtocolCheckboxes(); applyFilters();
+});
+
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => switchTab(t.dataset.tab)));
+
+$("btnThemeToggle").addEventListener("click", () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+});
+
+$("btnErrorsModal").addEventListener("click", () => { renderErrorsModal($("errSearchInput").value); $("errorsModal").classList.add("open"); });
+$("btnCloseModal").addEventListener("click", () => $("errorsModal").classList.remove("open"));
+$("errorsModal").addEventListener("click", e => { if (e.target === $("errorsModal")) $("errorsModal").classList.remove("open"); });
+$("errSearchInput").addEventListener("input", e => renderErrorsModal(e.target.value));
+
+$("btnClearMem").addEventListener("click", () => {
+  state.allPackets = []; state.filteredPackets = []; state.reassembledSms = []; state.messageFlows = []; state.selectedFlowId = null; state.diagnostics = { kpi: {}, findings: [] };
+  state.protoCounts.clear(); state.selectedProtos.clear(); state.selectedPacketId = null; state.customIdFilter = null;
+  $("fileInput").value = ""; $("packetView").style.display = "none"; $("dropzone").style.display = "flex";
+  $("protoList").innerHTML = '<div style="color:var(--text-muted);font-size:12px;">Откройте файл дампа</div>';
+  $("quickChipsSection").style.display = "none"; $("headerMeta").innerHTML = '<span class="meta-pill">Память очищена</span>';
+  $("badgePackets").textContent = "0"; $("badgeFlows").textContent = "0"; $("badgeDiag").textContent = "0"; $("badgeDiag").classList.remove("alert"); $("badgeSms").textContent = "0";
+  $("flowsList").innerHTML = '<div class="empty-state">Откройте дамп для поиска сообщений</div>';
+  $("flowsDetail").innerHTML = '<div class="empty-state">Выберите сообщение слева</div>';
+  $("diagWrap").innerHTML = '<div class="empty-state">Откройте дамп для анализа задержек и аномалий</div>';
+  $("reasmWrap").innerHTML = '<div class="empty-state">Откройте дамп для сборки сообщений</div>';
+  $("statsWrap").innerHTML = '<div class="empty-state">Откройте дамп для статистики</div>';
+});
+
+let resizing = false;
+$("resizerH").addEventListener("mousedown", () => { resizing = true; document.body.style.cursor = "ns-resize"; });
+document.addEventListener("mousemove", e => { if (resizing) $("detailsPane").style.height = Math.max(130, Math.min(window.innerHeight * 0.65, window.innerHeight - e.clientY)) + "px"; });
+document.addEventListener("mouseup", () => { if (resizing) { resizing = false; document.body.style.cursor = ""; renderVisibleRows(); } });
+</script>
+</body>
+</html>
