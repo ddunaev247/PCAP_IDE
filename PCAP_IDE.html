@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bX6I8lbQpB2jO/Dg0L1xyKAkZfxv5ZQVA9JzLMxc4Mg='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IXANj754HJ9pBDJqxuedx7Xc1VB6t0NmpYtNHJEjzJM='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none';">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -436,10 +436,11 @@ mark.hl { background: var(--hl-bg); color: var(--hl-fg); padding: 0 2px; border-
       <span class="meta-pill">Локально в памяти (RAM-Only)</span>
     </div>
     <div class="header-actions">
-      <label class="btn btn-primary" for="fileInput" title="Открыть локальный файл дампа (читается только в RAM браузера)">
+      <label class="btn btn-primary" style="position:relative;overflow:hidden;" title="Открыть локальный файл дампа (читается только в RAM браузера)">
         📂 Открыть дамп
-        <input type="file" id="fileInput" accept=".pcap,.pcapng,.cap,.gz,.dmp" autocomplete="off" style="display:none">
+        <input type="file" id="fileInput" autocomplete="off" style="position:absolute;width:1px;height:1px;opacity:0;left:0;top:0;">
       </label>
+      <button class="btn" id="btnFsaOpen" title="Открыть через File System Access API (обход ограничений input[type=file])">📁 FileSystem API</button>
       <button class="btn" id="btnErrorsModal">📖 Коды ошибок</button>
       <button class="btn" id="btnLogsModal" title="Открыть журнал диагностики и скачать лог">🐞 Логи (<span id="badgeLogs">0</span>)</button>
       <button class="btn" id="btnThemeToggle" title="Переключить светлую/тёмную тему">🌓 Тема</button>
@@ -549,7 +550,12 @@ mark.hl { background: var(--hl-bg); color: var(--hl-fg); padding: 0 2px; border-
           Автоматический поиск задержек ответа, задержек маршрутизации фаервола (SRI → MT-FSM), ретраев, таймаутов и кодов ошибок из <b>CDR_IDE</b>.</p>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;">
             <label class="btn btn-primary" for="fileInput">Выбрать файл с диска</label>
+            <button class="btn" id="btnFsaOpenDrop">📁 Открыть через FileSystem API</button>
             <button class="btn" id="btnDownloadLogQuick">💾 Скачать лог диагностики</button>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;font-size:12px;color:var(--text-secondary);">
+            <span>Прямой input (без стилей):</span>
+            <input type="file" id="fileInputVisible" autocomplete="off">
           </div>
           <div class="drop-status" id="dropStatus">⏳ Ожидание инициализации JavaScript (если надпись не исчезает — скрипт заблокирован политикой браузера)</div>
           <div class="drop-log-box" id="dropLogPreview">Лог диагностики ещё не инициализирован...</div>
@@ -2744,34 +2750,98 @@ function initApp() {
   window.addEventListener("pageshow", e => { if (e.persisted) clearAllMemory(false); });
 
   const fileEl = $("fileInput");
-  fileEl.addEventListener("click", () => {
-    logEvent("UI", "Клик по #fileInput (открытие диалога выбора файла)");
-  });
-  fileEl.addEventListener("input", e => {
-    const files = e && e.target && e.target.files ? e.target.files : [];
-    logEvent("UI", "Событие input на #fileInput", { filesCount: files.length });
-  });
-  fileEl.addEventListener("change", e => {
-    const files = e && e.target && e.target.files ? e.target.files : [];
-    logEvent("UI", "Событие change на #fileInput", {
-      filesCount: files.length,
-      firstFile: files[0] ? { name: files[0].name, size: files[0].size, type: files[0].type } : null
+  const fileVisEl = $("fileInputVisible");
+  let waitingPickerCheck = false;
+
+  function bindFileInput(el, label) {
+    if (!el) return;
+    el.addEventListener("click", () => {
+      waitingPickerCheck = true;
+      logEvent("UI", `Клик по ${label} (открытие диалога выбора файла)`);
     });
-    if (files[0]) loadFile(files[0]);
-    else logEvent("UI_WARN", "Событие change сработало, но files[0] отсутствует");
+    el.addEventListener("input", e => {
+      const files = e && e.target && e.target.files ? e.target.files : [];
+      logEvent("UI", `Событие input на ${label}`, { filesCount: files.length });
+    });
+    el.addEventListener("change", e => {
+      waitingPickerCheck = false;
+      const files = e && e.target && e.target.files ? e.target.files : [];
+      logEvent("UI", `Событие change на ${label}`, {
+        filesCount: files.length,
+        firstFile: files[0] ? { name: files[0].name, size: files[0].size, type: files[0].type } : null
+      });
+      if (files[0]) loadFile(files[0]);
+      else logEvent("UI_WARN", `Событие change на ${label} сработало, но files[0] отсутствует`);
+    });
+  }
+  bindFileInput(fileEl, "#fileInput");
+  bindFileInput(fileVisEl, "#fileInputVisible");
+
+  window.addEventListener("blur", () => {
+    logEvent("WIN", "window.blur (фокус ушёл из окна, возможно открыт системный диалог)");
+  });
+  window.addEventListener("focus", () => {
+    const c1 = fileEl && fileEl.files ? fileEl.files.length : -1;
+    const c2 = fileVisEl && fileVisEl.files ? fileVisEl.files.length : -1;
+    logEvent("WIN", "window.focus", { waitingPickerCheck, fileInputFiles: c1, visibleInputFiles: c2 });
+    if (waitingPickerCheck) {
+      setTimeout(() => {
+        waitingPickerCheck = false;
+        const f = (fileEl && fileEl.files && fileEl.files[0]) || (fileVisEl && fileVisEl.files && fileVisEl.files[0]);
+        logEvent("POLL", "Проверка files после закрытия диалога (150ms)", {
+          fileInputFiles: fileEl && fileEl.files ? fileEl.files.length : -1,
+          visibleInputFiles: fileVisEl && fileVisEl.files ? fileVisEl.files.length : -1,
+          foundFile: f ? f.name : null
+        });
+        if (f && !state.allPackets.length) loadFile(f);
+      }, 150);
+    }
   });
 
+  async function openViaFileSystemApi() {
+    logEvent("FSA", "Клик по FileSystem API", { hasShowOpenFilePicker: typeof window.showOpenFilePicker === "function" });
+    if (typeof window.showOpenFilePicker !== "function") {
+      showToast("window.showOpenFilePicker не поддерживается в этом контексте", "error");
+      return;
+    }
+    try {
+      const handles = await window.showOpenFilePicker({ multiple: false });
+      logEvent("FSA", "showOpenFilePicker вернул handles", { count: handles ? handles.length : 0 });
+      if (handles && handles[0]) {
+        const file = await handles[0].getFile();
+        logEvent("FSA", "handle.getFile() получен", { name: file.name, size: file.size, type: file.type });
+        await loadFile(file);
+      }
+    } catch (err) {
+      logEvent("FSA_ERR", "Ошибка showOpenFilePicker", { name: err && err.name, message: err && err.message });
+      if (!err || err.name !== "AbortError") showToast("FileSystem API ошибка: " + (err && err.message ? err.message : err), "error");
+    }
+  }
+  if ($("btnFsaOpen")) $("btnFsaOpen").addEventListener("click", openViaFileSystemApi);
+  if ($("btnFsaOpenDrop")) $("btnFsaOpenDrop").addEventListener("click", openViaFileSystemApi);
+
+  window.addEventListener("dragenter", e => {
+    e.preventDefault();
+    logEvent("UI", "Событие dragenter", { types: e.dataTransfer ? Array.from(e.dataTransfer.types || []) : [] });
+  });
   window.addEventListener("dragover", e => { e.preventDefault(); $("dropzone").classList.add("dragover"); });
   window.addEventListener("dragleave", e => { if (!e.relatedTarget) $("dropzone").classList.remove("dragover"); });
   window.addEventListener("drop", e => {
     e.preventDefault();
     $("dropzone").classList.remove("dragover");
     const files = e && e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files : [];
+    const items = e && e.dataTransfer && e.dataTransfer.items ? Array.from(e.dataTransfer.items).map(it => ({ kind: it.kind, type: it.type })) : [];
     logEvent("UI", "Событие drop на window", {
       filesCount: files.length,
+      items,
       firstFile: files[0] ? { name: files[0].name, size: files[0].size, type: files[0].type } : null
     });
     if (files[0]) loadFile(files[0]);
+    else if (e.dataTransfer && e.dataTransfer.items && e.dataTransfer.items[0] && typeof e.dataTransfer.items[0].getAsFile === "function") {
+      const f = e.dataTransfer.items[0].getAsFile();
+      logEvent("UI", "Попытка dataTransfer.items[0].getAsFile()", { name: f ? f.name : null });
+      if (f) loadFile(f);
+    }
   });
 
   $("btnLogsModal").addEventListener("click", () => {
