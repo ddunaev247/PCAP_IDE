@@ -3,9 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none';">
-<meta http-equiv="Cache-Control" content="no-store">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9r02djyir8QlpASsA7F80VSYtISsGI8fpDqLUXxrecg='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none';">
 <meta name="referrer" content="no-referrer">
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>PCAP IDE — SMSC &amp; SS7 Inspector</title>
 <style>
 :root[data-theme="dark"] {
@@ -404,6 +406,12 @@ mark.hl { background: var(--hl-bg); color: var(--hl-fg); padding: 0 2px; border-
 .err-table tr:hover { background: var(--bg-hover); }
 
 .empty-state { padding: 40px; text-align: center; color: var(--text-muted); }
+.toast-box { position: fixed; right: 16px; bottom: 16px; z-index: 2000; display: flex; flex-direction: column; gap: 8px; max-width: 440px; }
+.toast { background: var(--bg-surface); border: 1px solid var(--border-strong); color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: 12.5px; box-shadow: 0 10px 30px rgba(0,0,0,0.35); border-left: 4px solid var(--accent); }
+.toast.err { border-left-color: var(--err); color: var(--err); }
+.toast.ok { border-left-color: var(--ok); }
+.drop-status { font-size: 12.5px; min-height: 20px; color: var(--text-secondary); font-family: var(--font-mono); }
+.drop-status.err { color: var(--err); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -417,8 +425,10 @@ mark.hl { background: var(--hl-bg); color: var(--hl-fg); padding: 0 2px; border-
       <span class="meta-pill">Локально в памяти (RAM-Only)</span>
     </div>
     <div class="header-actions">
-      <input type="file" id="fileInput" accept=".pcap,.pcapng,.cap,.dmp,*/*" style="display:none">
-      <button class="btn btn-primary" id="btnOpenFile">📂 Открыть дамп</button>
+      <label class="btn btn-primary" for="fileInput" title="Открыть локальный файл дампа (читается только в RAM браузера)">
+        📂 Открыть дамп
+        <input type="file" id="fileInput" accept=".pcap,.pcapng,.cap,.gz,.dmp" autocomplete="off" style="display:none">
+      </label>
       <button class="btn" id="btnErrorsModal">📖 Коды ошибок</button>
       <button class="btn" id="btnThemeToggle" title="Переключить светлую/тёмную тему">🌓 Тема</button>
       <button class="btn btn-danger" id="btnClearMem" title="Очистить дамп из памяти">🧹 Очистить</button>
@@ -525,7 +535,8 @@ mark.hl { background: var(--hl-bg); color: var(--hl-fg); padding: 0 2px; border-
           <h2>Перетащите дамп (.pcap, .pcapng, .cap) или нажмите «Открыть дамп»</h2>
           <p>Локальный разбор <b>SMPP</b>, <b>SIGTRAN (SCTP / M3UA / SCCP / TCAP / GSM MAP)</b>, <b>TPDU/UDH</b> и <b>HTTP</b>.<br>
           Автоматический поиск задержек ответа, задержек маршрутизации фаервола (SRI → MT-FSM), ретраев, таймаутов и кодов ошибок из <b>CDR_IDE</b>.</p>
-          <button class="btn btn-primary" id="btnDropOpen">Выбрать файл с диска</button>
+          <label class="btn btn-primary" for="fileInput">Выбрать файл с диска</label>
+          <div class="drop-status" id="dropStatus"></div>
         </div>
 
         <div class="table-wrap" id="packetView" style="display:none;">
@@ -625,6 +636,7 @@ mark.hl { background: var(--hl-bg); color: var(--hl-fg); padding: 0 2px; border-
   </div>
 </div>
 
+<div class="toast-box" id="toastBox"></div>
 <script>
 "use strict";
 
@@ -1923,49 +1935,101 @@ function protoTagClass(p) {
   return "";
 }
 
-function loadFile(file) {
+function showToast(msg, type = "info") {
+  const box = $("toastBox");
+  if (!box) return;
+  const el = document.createElement("div");
+  el.className = "toast" + (type === "error" ? " err" : (type === "ok" ? " ok" : ""));
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, type === "error" ? 7000 : 3800);
+}
+
+function readFileAsArrayBuffer(file) {
+  if (typeof file.arrayBuffer === "function") {
+    return file.arrayBuffer();
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => resolve(e.target.result);
+    reader.onerror = () => reject(reader.error || new Error("Ошибка чтения файла (FileReader)"));
+    reader.onabort = () => reject(new Error("Чтение файла прервано"));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+async function maybeGunzip(buffer) {
+  const u8 = new Uint8Array(buffer);
+  if (u8.length >= 2 && u8[0] === 0x1F && u8[1] === 0x8B) {
+    if (typeof DecompressionStream === "undefined") {
+      throw new Error("Файл сжат в gzip (.gz), но ваш браузер не поддерживает DecompressionStream. Распакуйте файл перед открытием.");
+    }
+    const ds = new DecompressionStream("gzip");
+    const stream = new Blob([buffer]).stream().pipeThrough(ds);
+    return await new Response(stream).arrayBuffer();
+  }
+  return buffer;
+}
+
+async function loadFile(file) {
   if (!file) return;
-  const t0 = performance.now();
-  const reader = new FileReader();
-  reader.onload = e => {
-    try {
-      const packets = parseCaptureBuffer(e.target.result);
-      const dt = (performance.now() - t0).toFixed(0);
-      state.allPackets = packets;
-      state.customIdFilter = null;
-      state.selectedPacketId = packets.length ? packets[0].id : null;
+  const statusEl = $("dropStatus");
+  if (statusEl) { statusEl.className = "drop-status"; statusEl.textContent = `⏳ Чтение "${file.name}" (${(file.size / 1024).toFixed(1)} КБ)...`; }
+  $("headerMeta").innerHTML = `<span class="meta-pill">⏳ Чтение ${escapeHtml(file.name)}...</span>`;
 
-      const counts = new Map(), alphaSet = new Map(), errSet = new Map();
-      for (const p of packets) {
-        for (const pr of p.protocols) counts.set(pr, (counts.get(pr) || 0) + 1);
-        if (p.srcIsAlpha && p.srcAddr) alphaSet.set(p.srcAddr, (alphaSet.get(p.srcAddr) || 0) + 1);
-        if (p.hasError && p.errText) errSet.set(p.errCode || p.errText, (errSet.get(p.errCode || p.errText) || 0) + 1);
-      }
-      state.protoCounts = counts;
-      state.selectedProtos = new Set(counts.keys());
-      state.reassembledSms = buildSmsReassembly(packets);
-      runDiagnostics();
-      state.messageFlows = buildMessageFlows(packets, Math.max(10, Number($("delayWarnInput").value) || 500));
-      state.selectedFlowId = state.messageFlows.length ? state.messageFlows[0].id : null;
+  try {
+    await new Promise(r => setTimeout(r, 15));
+    let buffer = await readFileAsArrayBuffer(file);
+    buffer = await maybeGunzip(buffer);
+    if (!buffer || buffer.byteLength < 24) {
+      throw new Error(`Файл пуст или слишком мал (${buffer ? buffer.byteLength : 0} байт).`);
+    }
 
-      $("dropzone").style.display = "none";
-      $("packetView").style.display = "flex";
-      $("headerMeta").innerHTML = `
-        <span class="meta-pill">📄 ${escapeHtml(file.name)}</span>
-        <span class="meta-pill">${(file.size / 1024).toFixed(1)} KB</span>
-        <span class="meta-pill">${packets.length.toLocaleString()} пакетов (${dt} мс)</span>
-      `;
+    const t0 = performance.now();
+    const packets = parseCaptureBuffer(buffer);
+    const dt = (performance.now() - t0).toFixed(0);
+    state.allPackets = packets;
+    state.customIdFilter = null;
+    state.selectedPacketId = packets.length ? packets[0].id : null;
 
-      renderProtocolCheckboxes();
-      renderQuickChips(alphaSet, errSet);
-      applyFilters();
-      renderFlowsTab();
-      renderReassemblyTab();
-      renderStatsTab();
-      if (state.selectedPacketId) selectPacket(state.selectedPacketId);
-    } catch (err) { alert("Ошибка разбора дампа: " + err.message); }
-  };
-  reader.readAsArrayBuffer(file);
+    const counts = new Map(), alphaSet = new Map(), errSet = new Map();
+    for (const p of packets) {
+      for (const pr of p.protocols) counts.set(pr, (counts.get(pr) || 0) + 1);
+      if (p.srcIsAlpha && p.srcAddr) alphaSet.set(p.srcAddr, (alphaSet.get(p.srcAddr) || 0) + 1);
+      if (p.hasError && p.errText) errSet.set(p.errCode || p.errText, (errSet.get(p.errCode || p.errText) || 0) + 1);
+    }
+    state.protoCounts = counts;
+    state.selectedProtos = new Set(counts.keys());
+    state.reassembledSms = buildSmsReassembly(packets);
+    runDiagnostics();
+    state.messageFlows = buildMessageFlows(packets, Math.max(10, Number($("delayWarnInput").value) || 500));
+    state.selectedFlowId = state.messageFlows.length ? state.messageFlows[0].id : null;
+
+    if (statusEl) statusEl.textContent = "";
+    $("dropzone").style.display = "none";
+    $("packetView").style.display = "flex";
+    $("headerMeta").innerHTML = `
+      <span class="meta-pill">📄 ${escapeHtml(file.name)}</span>
+      <span class="meta-pill">${(file.size / 1024).toFixed(1)} KB</span>
+      <span class="meta-pill">${packets.length.toLocaleString()} пакетов (${dt} мс)</span>
+    `;
+
+    renderProtocolCheckboxes();
+    renderQuickChips(alphaSet, errSet);
+    applyFilters();
+    renderFlowsTab();
+    renderReassemblyTab();
+    renderStatsTab();
+    if (state.selectedPacketId) selectPacket(state.selectedPacketId);
+    showToast(`Загружено пакетов: ${packets.length.toLocaleString()} (${dt} мс)`, "ok");
+  } catch (err) {
+    const msg = "Ошибка загрузки дампа: " + (err && err.message ? err.message : String(err));
+    if (statusEl) { statusEl.className = "drop-status err"; statusEl.textContent = msg; }
+    $("headerMeta").innerHTML = `<span class="meta-pill" style="color:var(--err);">❌ ${escapeHtml(msg)}</span>`;
+    showToast(msg, "error");
+  } finally {
+    try { $("fileInput").value = ""; } catch (_) {}
+  }
 }
 
 function runDiagnostics() {
@@ -2473,71 +2537,14 @@ function switchTab(name) {
 }
 
 /* ============================================================================
- * 7. EVENT LISTENERS
+ * 7. INITIALIZATION, PRIVACY & EVENT LISTENERS
  * ============================================================================ */
-$("btnOpenFile").addEventListener("click", () => $("fileInput").click());
-$("btnDropOpen").addEventListener("click", () => $("fileInput").click());
-$("fileInput").addEventListener("change", e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
-
-document.addEventListener("dragover", e => { e.preventDefault(); $("dropzone").classList.add("dragover"); });
-document.addEventListener("dragleave", () => $("dropzone").classList.remove("dragover"));
-document.addEventListener("drop", e => { e.preventDefault(); $("dropzone").classList.remove("dragover"); if (e.dataTransfer.files && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
-
-$("pktViewport").addEventListener("scroll", renderVisibleRows);
-window.addEventListener("resize", renderVisibleRows);
-$("pktRows").addEventListener("click", e => { const row = e.target.closest(".pkt-row"); if (row) selectPacket(Number(row.dataset.id)); });
-
-["filterSrc", "filterDst", "filterAlpha", "filterText"].forEach(id => $(id).addEventListener("input", applyFilters));
-["onlyAlphaCheck", "onlyDelayedCheck", "onlyErrorsCheck", "onlyMultipartCheck", "hlSrcToggle", "hlDstToggle", "hlAlphaToggle"].forEach(id => $(id).addEventListener("change", applyFilters));
-
-["flowSearchInput"].forEach(id => $(id).addEventListener("input", renderFlowsTab));
-["flowOnlyErr", "flowOnlyDelay", "flowOnlyIncomplete"].forEach(id => $(id).addEventListener("change", renderFlowsTab));
-
-$("delayWarnInput").addEventListener("change", () => {
-  document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b.dataset.ms === $("delayWarnInput").value));
-  if (state.allPackets.length) { runDiagnostics(); applyFilters(); }
-});
-document.querySelectorAll(".preset-btn").forEach(btn => {
-  btn.addEventListener("click", () => {
-    $("delayWarnInput").value = btn.dataset.ms;
-    document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b === btn));
-    if (state.allPackets.length) { runDiagnostics(); applyFilters(); }
-  });
-});
-
-$("btnResetFilters").addEventListener("click", () => {
-  $("filterSrc").value = ""; $("filterDst").value = ""; $("filterAlpha").value = ""; $("filterText").value = "";
-  $("onlyAlphaCheck").checked = false; $("onlyDelayedCheck").checked = false; $("onlyErrorsCheck").checked = false; $("onlyMultipartCheck").checked = false;
-  state.customIdFilter = null;
-  state.selectedProtos = new Set(state.protoCounts.keys());
-  renderProtocolCheckboxes();
-  applyFilters();
-});
-
-$("btnProtoAll").addEventListener("click", () => { state.selectedProtos = new Set(state.protoCounts.keys()); renderProtocolCheckboxes(); applyFilters(); });
-$("btnProtoNone").addEventListener("click", () => { state.selectedProtos.clear(); renderProtocolCheckboxes(); applyFilters(); });
-$("btnProtoSmsc").addEventListener("click", () => {
-  const smscSet = new Set(["SMPP", "GSM MAP", "TCAP", "SCCP", "M3UA"]);
-  state.selectedProtos = new Set(Array.from(state.protoCounts.keys()).filter(p => smscSet.has(p)));
-  renderProtocolCheckboxes(); applyFilters();
-});
-
-document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => switchTab(t.dataset.tab)));
-
-$("btnThemeToggle").addEventListener("click", () => {
-  const root = document.documentElement;
-  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
-});
-
-$("btnErrorsModal").addEventListener("click", () => { renderErrorsModal($("errSearchInput").value); $("errorsModal").classList.add("open"); });
-$("btnCloseModal").addEventListener("click", () => $("errorsModal").classList.remove("open"));
-$("errorsModal").addEventListener("click", e => { if (e.target === $("errorsModal")) $("errorsModal").classList.remove("open"); });
-$("errSearchInput").addEventListener("input", e => renderErrorsModal(e.target.value));
-
-$("btnClearMem").addEventListener("click", () => {
+function clearAllMemory(notify = true) {
   state.allPackets = []; state.filteredPackets = []; state.reassembledSms = []; state.messageFlows = []; state.selectedFlowId = null; state.diagnostics = { kpi: {}, findings: [] };
   state.protoCounts.clear(); state.selectedProtos.clear(); state.selectedPacketId = null; state.customIdFilter = null;
-  $("fileInput").value = ""; $("packetView").style.display = "none"; $("dropzone").style.display = "flex";
+  try { $("fileInput").value = ""; } catch (_) {}
+  $("packetView").style.display = "none"; $("dropzone").style.display = "flex";
+  if ($("dropStatus")) { $("dropStatus").className = "drop-status"; $("dropStatus").textContent = ""; }
   $("protoList").innerHTML = '<div style="color:var(--text-muted);font-size:12px;">Откройте файл дампа</div>';
   $("quickChipsSection").style.display = "none"; $("headerMeta").innerHTML = '<span class="meta-pill">Память очищена</span>';
   $("badgePackets").textContent = "0"; $("badgeFlows").textContent = "0"; $("badgeDiag").textContent = "0"; $("badgeDiag").classList.remove("alert"); $("badgeSms").textContent = "0";
@@ -2546,12 +2553,95 @@ $("btnClearMem").addEventListener("click", () => {
   $("diagWrap").innerHTML = '<div class="empty-state">Откройте дамп для анализа задержек и аномалий</div>';
   $("reasmWrap").innerHTML = '<div class="empty-state">Откройте дамп для сборки сообщений</div>';
   $("statsWrap").innerHTML = '<div class="empty-state">Откройте дамп для статистики</div>';
-});
+  if (notify) showToast("Оперативная память очищена", "ok");
+}
 
-let resizing = false;
-$("resizerH").addEventListener("mousedown", () => { resizing = true; document.body.style.cursor = "ns-resize"; });
-document.addEventListener("mousemove", e => { if (resizing) $("detailsPane").style.height = Math.max(130, Math.min(window.innerHeight * 0.65, window.innerHeight - e.clientY)) + "px"; });
-document.addEventListener("mouseup", () => { if (resizing) { resizing = false; document.body.style.cursor = ""; renderVisibleRows(); } });
+function initApp() {
+  if (window.location.search || window.location.hash) {
+    try { window.history.replaceState(null, "", window.location.pathname); } catch (_) {}
+  }
+  window.addEventListener("beforeunload", () => clearAllMemory(false));
+  window.addEventListener("pagehide", () => clearAllMemory(false));
+  window.addEventListener("unload", () => clearAllMemory(false));
+  window.addEventListener("pageshow", e => { if (e.persisted) clearAllMemory(false); });
+
+  $("fileInput").addEventListener("change", e => {
+    const f = e.target.files && e.target.files[0];
+    if (f) loadFile(f);
+  });
+
+  window.addEventListener("dragover", e => { e.preventDefault(); $("dropzone").classList.add("dragover"); });
+  window.addEventListener("dragleave", e => { if (!e.relatedTarget) $("dropzone").classList.remove("dragover"); });
+  window.addEventListener("drop", e => {
+    e.preventDefault();
+    $("dropzone").classList.remove("dragover");
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+  });
+
+  $("pktViewport").addEventListener("scroll", renderVisibleRows);
+  window.addEventListener("resize", renderVisibleRows);
+  $("pktRows").addEventListener("click", e => { const row = e.target.closest(".pkt-row"); if (row) selectPacket(Number(row.dataset.id)); });
+
+  ["filterSrc", "filterDst", "filterAlpha", "filterText"].forEach(id => $(id).addEventListener("input", applyFilters));
+  ["onlyAlphaCheck", "onlyDelayedCheck", "onlyErrorsCheck", "onlyMultipartCheck", "hlSrcToggle", "hlDstToggle", "hlAlphaToggle"].forEach(id => $(id).addEventListener("change", applyFilters));
+
+  ["flowSearchInput"].forEach(id => $(id).addEventListener("input", renderFlowsTab));
+  ["flowOnlyErr", "flowOnlyDelay", "flowOnlyIncomplete"].forEach(id => $(id).addEventListener("change", renderFlowsTab));
+
+  $("delayWarnInput").addEventListener("change", () => {
+    document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b.dataset.ms === $("delayWarnInput").value));
+    if (state.allPackets.length) { runDiagnostics(); applyFilters(); }
+  });
+  document.querySelectorAll(".preset-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      $("delayWarnInput").value = btn.dataset.ms;
+      document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b === btn));
+      if (state.allPackets.length) { runDiagnostics(); applyFilters(); }
+    });
+  });
+
+  $("btnResetFilters").addEventListener("click", () => {
+    $("filterSrc").value = ""; $("filterDst").value = ""; $("filterAlpha").value = ""; $("filterText").value = "";
+    $("onlyAlphaCheck").checked = false; $("onlyDelayedCheck").checked = false; $("onlyErrorsCheck").checked = false; $("onlyMultipartCheck").checked = false;
+    state.customIdFilter = null;
+    state.selectedProtos = new Set(state.protoCounts.keys());
+    renderProtocolCheckboxes();
+    applyFilters();
+  });
+
+  $("btnProtoAll").addEventListener("click", () => { state.selectedProtos = new Set(state.protoCounts.keys()); renderProtocolCheckboxes(); applyFilters(); });
+  $("btnProtoNone").addEventListener("click", () => { state.selectedProtos.clear(); renderProtocolCheckboxes(); applyFilters(); });
+  $("btnProtoSmsc").addEventListener("click", () => {
+    const smscSet = new Set(["SMPP", "GSM MAP", "TCAP", "SCCP", "M3UA"]);
+    state.selectedProtos = new Set(Array.from(state.protoCounts.keys()).filter(p => smscSet.has(p)));
+    renderProtocolCheckboxes(); applyFilters();
+  });
+
+  document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => switchTab(t.dataset.tab)));
+
+  $("btnThemeToggle").addEventListener("click", () => {
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  });
+
+  $("btnErrorsModal").addEventListener("click", () => { renderErrorsModal($("errSearchInput").value); $("errorsModal").classList.add("open"); });
+  $("btnCloseModal").addEventListener("click", () => $("errorsModal").classList.remove("open"));
+  $("errorsModal").addEventListener("click", e => { if (e.target === $("errorsModal")) $("errorsModal").classList.remove("open"); });
+  $("errSearchInput").addEventListener("input", e => renderErrorsModal(e.target.value));
+
+  $("btnClearMem").addEventListener("click", () => clearAllMemory(true));
+
+  let resizing = false;
+  $("resizerH").addEventListener("mousedown", () => { resizing = true; document.body.style.cursor = "ns-resize"; });
+  document.addEventListener("mousemove", e => { if (resizing) $("detailsPane").style.height = Math.max(130, Math.min(window.innerHeight * 0.65, window.innerHeight - e.clientY)) + "px"; });
+  document.addEventListener("mouseup", () => { if (resizing) { resizing = false; document.body.style.cursor = ""; renderVisibleRows(); } });
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initApp);
+} else {
+  initApp();
+}
 </script>
 </body>
 </html>
