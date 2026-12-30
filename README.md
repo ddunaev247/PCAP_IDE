@@ -59,6 +59,8 @@
 
 ## Быстрый старт
 
-1. Скачайте [`PCAP_IDE.html`](PCAP_IDE.html) (или откройте через GitHub Pages).
-2. Откройте файл двойным кликом в браузере (Chrome, Edge, Firefox).
-3. Перетащите `.pcap` / `.pcapng` / `.cap` дамп в окно программы.
+1. **Онлайн (GitHub Pages):** откройте `https://ddunaev247.github.io/PCAP_IDE/` (вся обработка остаётся на стороне браузера в RAM).
+2. **Автономный HTML-файл:** скачайте [`PCAP_IDE.html`](PCAP_IDE.html) и откройте двойным кликом в браузере (Chrome, Edge, Firefox).
+3. **Если корпоративная политика браузера (DLP) блокирует выбор `.pcap`/`.cap` с `file://`:**
+   - Запустите [`run.bat`](run.bat) (`python server.py`, без сторонних библиотек) и нажмите **«🖥️ Через сервер»** — файл выберется через нативный диалог Python на `http://127.0.0.1:8766`.
+   - Либо нажмите **«📋 Вставить Base64 / Hex»** прямо в `PCAP_IDE.html` (например, закодировав дамп в PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("dump.pcap")) | Set-Clipboard`).

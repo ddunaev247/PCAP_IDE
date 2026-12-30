@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IXANj754HJ9pBDJqxuedx7Xc1VB6t0NmpYtNHJEjzJM='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NMF5eM01KtPDN5YMRFHOVZ6UOd5V06O+vG5OP+AFpmE='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none';">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -441,6 +441,8 @@ mark.hl { background: var(--hl-bg); color: var(--hl-fg); padding: 0 2px; border-
         <input type="file" id="fileInput" autocomplete="off" style="position:absolute;width:1px;height:1px;opacity:0;left:0;top:0;">
       </label>
       <button class="btn" id="btnFsaOpen" title="Открыть через File System Access API (обход ограничений input[type=file])">📁 FileSystem API</button>
+      <button class="btn" id="btnPasteDump" title="Вставить дамп в формате Base64 или Hex">📋 Вставить Base64/Hex</button>
+      <button class="btn" id="btnServerPick" style="display:none;" title="Открыть файл через локальный Python-сервер (обход ограничений браузера)">🖥️ Через сервер</button>
       <button class="btn" id="btnErrorsModal">📖 Коды ошибок</button>
       <button class="btn" id="btnLogsModal" title="Открыть журнал диагностики и скачать лог">🐞 Логи (<span id="badgeLogs">0</span>)</button>
       <button class="btn" id="btnThemeToggle" title="Переключить светлую/тёмную тему">🌓 Тема</button>
@@ -551,6 +553,8 @@ mark.hl { background: var(--hl-bg); color: var(--hl-fg); padding: 0 2px; border-
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;">
             <label class="btn btn-primary" for="fileInput">Выбрать файл с диска</label>
             <button class="btn" id="btnFsaOpenDrop">📁 Открыть через FileSystem API</button>
+            <button class="btn" id="btnPasteDumpDrop">📋 Вставить Base64 / Hex</button>
+            <button class="btn" id="btnServerPickDrop" style="display:none;">🖥️ Открыть через сервер</button>
             <button class="btn" id="btnDownloadLogQuick">💾 Скачать лог диагностики</button>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;font-size:12px;color:var(--text-secondary);">
@@ -654,6 +658,26 @@ mark.hl { background: var(--hl-bg); color: var(--hl-fg); padding: 0 2px; border-
         </thead>
         <tbody id="errTableBody"></tbody>
       </table>
+    </div>
+  </div>
+</div>
+
+<!-- Paste Base64 / Hex Modal -->
+<div class="modal-backdrop" id="pasteModal">
+  <div class="modal">
+    <div class="modal-head">
+      <strong>📋 Вставить дамп в Base64 или Hex (обход ограничений браузера на файлы)</strong>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button class="btn btn-sm btn-primary" id="btnApplyPaste">▶ Разобрать дамп</button>
+        <button class="btn btn-sm" id="btnClosePasteModal">✕ Закрыть</button>
+      </div>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:8px;">
+      <div style="font-size:12px;color:var(--text-secondary);">
+        Если корпоративная политика браузера блокирует выбор файлов <code>.pcap/.cap</code>, вы можете закодировать дамп в Base64 в PowerShell:<br>
+        <code>[Convert]::ToBase64String([IO.File]::ReadAllBytes("dump.pcap")) | Set-Clipboard</code> — и вставить сюда (Ctrl+V):
+      </div>
+      <textarea class="log-textarea" id="pasteTextarea" placeholder="Вставьте Base64 (напр. 0MOr... или Cg0NCg...) либо Hex-байты (d4 c3 b2 a1 ...)" spellcheck="false"></textarea>
     </div>
   </div>
 </div>
@@ -2136,25 +2160,13 @@ async function maybeGunzip(buffer) {
   return buffer;
 }
 
-async function loadFile(file) {
-  if (!file) {
-    logEvent("LOAD_WARN", "loadFile вызван с пустым file");
-    return;
-  }
-  logEvent("LOAD", `Старт loadFile("${file.name}")`, { size: file.size, type: file.type });
+async function loadBufferDirect(buffer, fileName, fileSize) {
   const statusEl = $("dropStatus");
-  if (statusEl) { statusEl.className = "drop-status"; statusEl.textContent = `⏳ Чтение "${file.name}" (${(file.size / 1024).toFixed(1)} КБ)...`; }
-  $("headerMeta").innerHTML = `<span class="meta-pill">⏳ Чтение ${escapeHtml(file.name)}...</span>`;
-
   try {
-    await new Promise(r => setTimeout(r, 15));
-    let buffer = await readFileAsArrayBuffer(file);
-    if (!buffer) throw new Error("Браузер вернул пустой ArrayBuffer (null/undefined).");
     buffer = await maybeGunzip(buffer);
-    if (buffer.byteLength < 24) {
-      throw new Error(`Файл пуст или слишком мал (${buffer.byteLength} байт).`);
+    if (!buffer || buffer.byteLength < 24) {
+      throw new Error(`Файл пуст или слишком мал (${buffer ? buffer.byteLength : 0} байт).`);
     }
-
     logEvent("PARSE", "Запуск parseCaptureBuffer", { byteLength: buffer.byteLength });
     const t0 = performance.now();
     const packets = parseCaptureBuffer(buffer);
@@ -2171,25 +2183,22 @@ async function loadFile(file) {
       if (p.srcIsAlpha && p.srcAddr) alphaSet.set(p.srcAddr, (alphaSet.get(p.srcAddr) || 0) + 1);
       if (p.hasError && p.errText) errSet.set(p.errCode || p.errText, (errSet.get(p.errCode || p.errText) || 0) + 1);
     }
-    logEvent("POST", "Сборка SMS и диагностика", { protocols: Object.fromEntries(counts) });
     state.protoCounts = counts;
     state.selectedProtos = new Set(counts.keys());
     state.reassembledSms = buildSmsReassembly(packets);
     runDiagnostics();
     state.messageFlows = buildMessageFlows(packets, Math.max(10, Number($("delayWarnInput").value) || 500));
     state.selectedFlowId = state.messageFlows.length ? state.messageFlows[0].id : null;
-    logEvent("POST", "Завершены flows и diagnostics", { flows: state.messageFlows.length, reasm: state.reassembledSms.length, findings: state.diagnostics.findings.length });
 
     if (statusEl) statusEl.textContent = "";
     $("dropzone").style.display = "none";
     $("packetView").style.display = "flex";
     $("headerMeta").innerHTML = `
-      <span class="meta-pill">📄 ${escapeHtml(file.name)}</span>
-      <span class="meta-pill">${(file.size / 1024).toFixed(1)} KB</span>
+      <span class="meta-pill">📄 ${escapeHtml(fileName)}</span>
+      <span class="meta-pill">${(fileSize / 1024).toFixed(1)} KB</span>
       <span class="meta-pill">${packets.length.toLocaleString()} пакетов (${dt} мс)</span>
     `;
 
-    logEvent("RENDER", "Отрисовка интерфейса");
     renderProtocolCheckboxes();
     renderQuickChips(alphaSet, errSet);
     applyFilters();
@@ -2197,13 +2206,36 @@ async function loadFile(file) {
     renderReassemblyTab();
     renderStatsTab();
     if (state.selectedPacketId) selectPacket(state.selectedPacketId);
-    logEvent("DONE", `Файл "${file.name}" успешно загружен и отображён`);
+    logEvent("DONE", `Дамп "${fileName}" успешно загружен и отображён`);
     showToast(`Загружено пакетов: ${packets.length.toLocaleString()} (${dt} мс)`, "ok");
   } catch (err) {
     const msg = "Ошибка загрузки дампа: " + (err && err.message ? err.message : String(err));
     logEvent("LOAD_ERR", msg, { name: err && err.name, stack: err && err.stack });
     if (statusEl) { statusEl.className = "drop-status err"; statusEl.textContent = msg; }
     $("headerMeta").innerHTML = `<span class="meta-pill" style="color:var(--err);">❌ ${escapeHtml(msg)}</span>`;
+    showToast(msg, "error");
+  }
+}
+
+async function loadFile(file) {
+  if (!file) {
+    logEvent("LOAD_WARN", "loadFile вызван с пустым file");
+    return;
+  }
+  logEvent("LOAD", `Старт loadFile("${file.name}")`, { size: file.size, type: file.type });
+  const statusEl = $("dropStatus");
+  if (statusEl) { statusEl.className = "drop-status"; statusEl.textContent = `⏳ Чтение "${file.name}" (${(file.size / 1024).toFixed(1)} КБ)...`; }
+  $("headerMeta").innerHTML = `<span class="meta-pill">⏳ Чтение ${escapeHtml(file.name)}...</span>`;
+
+  try {
+    await new Promise(r => setTimeout(r, 15));
+    const buffer = await readFileAsArrayBuffer(file);
+    if (!buffer) throw new Error("Браузер вернул пустой ArrayBuffer (null/undefined).");
+    await loadBufferDirect(buffer, file.name, file.size);
+  } catch (err) {
+    const msg = "Ошибка чтения файла: " + (err && err.message ? err.message : String(err));
+    logEvent("LOAD_ERR", msg, { name: err && err.name, stack: err && err.stack });
+    if (statusEl) { statusEl.className = "drop-status err"; statusEl.textContent = msg; }
     showToast(msg, "error");
   } finally {
     try { $("fileInput").value = ""; } catch (_) {}
@@ -2819,6 +2851,60 @@ function initApp() {
   }
   if ($("btnFsaOpen")) $("btnFsaOpen").addEventListener("click", openViaFileSystemApi);
   if ($("btnFsaOpenDrop")) $("btnFsaOpenDrop").addEventListener("click", openViaFileSystemApi);
+
+  // Paste Base64 / Hex modal
+  const openPasteModal = () => $("pasteModal").classList.add("open");
+  if ($("btnPasteDump")) $("btnPasteDump").addEventListener("click", openPasteModal);
+  if ($("btnPasteDumpDrop")) $("btnPasteDumpDrop").addEventListener("click", openPasteModal);
+  $("btnClosePasteModal").addEventListener("click", () => $("pasteModal").classList.remove("open"));
+  $("pasteModal").addEventListener("click", e => { if (e.target === $("pasteModal")) $("pasteModal").classList.remove("open"); });
+  $("btnApplyPaste").addEventListener("click", async () => {
+    const rawText = $("pasteTextarea").value.trim();
+    if (!rawText) { showToast("Вставьте Base64 или Hex строку", "error"); return; }
+    try {
+      const cleanedHex = rawText.replace(/[\s:-]/g, "");
+      let bytes;
+      if (/^[0-9a-fA-F]+$/.test(cleanedHex) && cleanedHex.length >= 48 && cleanedHex.length % 2 === 0) {
+        bytes = new Uint8Array(cleanedHex.length / 2);
+        for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(cleanedHex.substr(i * 2, 2), 16);
+        logEvent("PASTE", "Декодирован Hex дамп", { byteLength: bytes.length });
+      } else {
+        const b64 = rawText.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+        const binStr = atob(b64);
+        bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        logEvent("PASTE", "Декодирован Base64 дамп", { byteLength: bytes.length });
+      }
+      $("pasteModal").classList.remove("open");
+      await loadBufferDirect(bytes.buffer, "pasted_dump.pcap", bytes.length);
+    } catch (err) {
+      logEvent("PASTE_ERR", "Ошибка декодирования Base64/Hex", { message: err && err.message });
+      showToast("Неверный формат Base64 или Hex: " + err.message, "error");
+    }
+  });
+
+  // Local Python server picker (only when served from 127.0.0.1 / localhost)
+  const isLocalSrv = (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") && window.location.protocol.startsWith("http");
+  if (isLocalSrv) {
+    if ($("btnServerPick")) $("btnServerPick").style.display = "inline-flex";
+    if ($("btnServerPickDrop")) $("btnServerPickDrop").style.display = "inline-flex";
+    const pickViaServer = async () => {
+      try {
+        logEvent("SRV", "Запрос /api/pick-file");
+        const res = await fetch("/api/pick-file", { cache: "no-store" });
+        if (res.status === 204) { logEvent("SRV", "Выбор файла отменён"); return; }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const fname = decodeURIComponent(res.headers.get("X-File-Name") || "dump.pcap");
+        const ab = await res.arrayBuffer();
+        await loadBufferDirect(ab, fname, ab.byteLength);
+      } catch (err) {
+        logEvent("SRV_ERR", "Ошибка /api/pick-file", { message: err && err.message });
+        showToast("Ошибка локального сервера: " + err.message, "error");
+      }
+    };
+    if ($("btnServerPick")) $("btnServerPick").addEventListener("click", pickViaServer);
+    if ($("btnServerPickDrop")) $("btnServerPickDrop").addEventListener("click", pickViaServer);
+  }
 
   window.addEventListener("dragenter", e => {
     e.preventDefault();

@@ -1,0 +1,126 @@
+"""Zero-dependency local HTTP launcher for PCAP IDE.
+
+Works with Python 3 standard library only (no pip/FastAPI required).
+Bypasses corporate browser file:// and <input type="file"> DLP restrictions
+by serving PCAP_IDE.html on http://127.0.0.1:8766 and providing /api/pick-file
+via native Python tkinter filedialog.
+"""
+
+import http.server
+import os
+import socketserver
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import webbrowser
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+PORT = 8766
+
+
+def pick_file_dialog() -> str:
+    import tkinter as tk
+    from tkinter import filedialog
+
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    path = filedialog.askopenfilename(
+        title="Выберите дамп (.pcap, .pcapng, .cap)",
+        filetypes=[
+            ("Network Captures", "*.pcap *.pcapng *.cap *.gz *.dmp"),
+            ("All files", "*.*"),
+        ],
+    )
+    root.destroy()
+    return path or ""
+
+
+class PcapIdeHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+    def _send_security_headers(self):
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path in ("/", "/index.html", "/PCAP_IDE.html"):
+            html_path = BASE_DIR / "PCAP_IDE.html"
+            if not html_path.exists():
+                self.send_error(404, "PCAP_IDE.html not found")
+                return
+            html = html_path.read_text(encoding="utf-8")
+            # Allow localhost /api/pick-file calls when served over 127.0.0.1
+            html = html.replace("connect-src 'none'", "connect-src 'self'", 1)
+            data = html.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self._send_security_headers()
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        if parsed.path == "/api/pick-file":
+            try:
+                fpath = pick_file_dialog()
+                if not fpath:
+                    self.send_response(204)
+                    self._send_security_headers()
+                    self.end_headers()
+                    return
+                p = Path(fpath)
+                raw = p.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("X-File-Name", urllib.parse.quote(p.name))
+                self._send_security_headers()
+                self.end_headers()
+                self.wfile.write(raw)
+            except Exception as exc:
+                msg = str(exc).encode("utf-8")
+                self.send_response(500)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(msg)))
+                self.end_headers()
+                self.wfile.write(msg)
+            return
+
+        self.send_error(404, "Not found")
+
+
+def launch_browser():
+    url = f"http://127.0.0.1:{PORT}/PCAP_IDE.html"
+    time.sleep(0.6)
+    edge_paths = [
+        os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+        os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+        os.path.expandvars(r"%LocalAppData%\Microsoft\Edge\Application\msedge.exe"),
+    ]
+    for ep in edge_paths:
+        if os.path.exists(ep):
+            try:
+                subprocess.Popen([ep, f"--app={url}", "--window-size=1480,920"])
+                return
+            except Exception:
+                pass
+    webbrowser.open(url)
+
+
+if __name__ == "__main__":
+    if "--no-browser" not in sys.argv:
+        threading.Thread(target=launch_browser, daemon=True).start()
+    print(f"PCAP IDE running at http://127.0.0.1:{PORT}/PCAP_IDE.html (Ctrl+C to stop)")
+    with socketserver.TCPServer(("127.0.0.1", PORT), PcapIdeHandler) as httpd:
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            pass
