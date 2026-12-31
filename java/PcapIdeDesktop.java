@@ -642,8 +642,10 @@ public class PcapIdeDesktop extends JFrame {
 
     private void openFileDialog() {
         JFileChooser fc = new JFileChooser();
-        fc.setDialogTitle("Выберите дамп (.pcap, .pcapng, .cap, .gz)");
-        fc.setFileFilter(new FileNameExtensionFilter("Network Dumps (*.pcap, *.pcapng, *.cap, *.gz)", "pcap", "pcapng", "cap", "gz", "dmp"));
+        fc.setDialogTitle("Выберите дамп (.pcap, .pcapng, .cap, .gz или без расширения)");
+        fc.setAcceptAllFileFilterUsed(true);
+        fc.addChoosableFileFilter(new FileNameExtensionFilter("Network Dumps (*.pcap, *.pcapng, *.cap, *.gz)", "pcap", "pcapng", "cap", "gz", "dmp"));
+        fc.setFileFilter(fc.getAcceptAllFileFilter());
         if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             loadDumpFile(fc.getSelectedFile());
         }

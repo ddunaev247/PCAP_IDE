@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OzOA5T7c/GAkr1p0898GKIxyIRUTuOCTu0IdeUVtCzs='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oEM3qONh/TnEGm+fCjRoxT46Su7YxAqPK3RqtfzEZI4='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none';">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -412,12 +412,6 @@ mark.hl { background: var(--hl-bg); color: var(--hl-fg); padding: 0 2px; border-
 .toast.ok { border-left-color: var(--ok); }
 .drop-status { font-size: 12.5px; min-height: 20px; color: var(--text-secondary); font-family: var(--font-mono); }
 .drop-status.err { color: var(--err); font-weight: 600; }
-.drop-log-box {
-  width: 100%; max-width: 780px; text-align: left; background: var(--bg-code);
-  border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
-  font-family: var(--font-mono); font-size: 11px; line-height: 1.5;
-  color: var(--text-secondary); max-height: 170px; overflow: auto; white-space: pre-wrap; word-break: break-word;
-}
 .log-textarea {
   width: 100%; height: 420px; background: var(--bg-code); color: var(--text);
   border: 1px solid var(--border); border-radius: 6px; padding: 10px;
@@ -436,15 +430,13 @@ mark.hl { background: var(--hl-bg); color: var(--hl-fg); padding: 0 2px; border-
       <span class="meta-pill">Локально в памяти (RAM-Only)</span>
     </div>
     <div class="header-actions">
-      <label class="btn btn-primary" style="position:relative;overflow:hidden;" title="Открыть локальный файл дампа (читается только в RAM браузера)">
+      <button class="btn btn-primary" id="btnServerPick" style="display:none;" title="Открыть файл через локальный сервер (вкл. файлы без расширения)">🖥️ Через сервер</button>
+      <label class="btn btn-primary" id="lblHeaderOpen" style="position:relative;overflow:hidden;" title="Открыть локальный файл дампа (читается только в RAM браузера)">
         📂 Открыть дамп
         <input type="file" id="fileInput" autocomplete="off" style="position:absolute;width:1px;height:1px;opacity:0;left:0;top:0;">
       </label>
-      <button class="btn" id="btnFsaOpen" title="Открыть через File System Access API (обход ограничений input[type=file])">📁 FileSystem API</button>
       <button class="btn" id="btnPasteDump" title="Вставить дамп в формате Base64 или Hex">📋 Вставить Base64/Hex</button>
-      <button class="btn" id="btnServerPick" style="display:none;" title="Открыть файл через локальный Python-сервер (обход ограничений браузера)">🖥️ Через сервер</button>
       <button class="btn" id="btnErrorsModal">📖 Коды ошибок</button>
-      <button class="btn" id="btnLogsModal" title="Открыть журнал диагностики и скачать лог">🐞 Логи (<span id="badgeLogs">0</span>)</button>
       <button class="btn" id="btnThemeToggle" title="Переключить светлую/тёмную тему">🌓 Тема</button>
       <button class="btn btn-danger" id="btnClearMem" title="Очистить дамп из памяти">🧹 Очистить</button>
     </div>
@@ -547,22 +539,15 @@ mark.hl { background: var(--hl-bg); color: var(--hl-fg); padding: 0 2px; border-
       <div class="tab-panel active" id="tab-packets">
         <div class="dropzone" id="dropzone">
           <div style="font-size:38px;">📡</div>
-          <h2>Перетащите дамп (.pcap, .pcapng, .cap) или нажмите «Открыть дамп»</h2>
+          <h2>Перетащите дамп (.pcap, .pcapng, .cap или без расширения) или выберите файл</h2>
           <p>Локальный разбор <b>SMPP</b>, <b>SIGTRAN (SCTP / M3UA / SCCP / TCAP / GSM MAP)</b>, <b>TPDU/UDH</b> и <b>HTTP</b>.<br>
           Автоматический поиск задержек ответа, задержек маршрутизации фаервола (SRI → MT-FSM), ретраев, таймаутов и кодов ошибок из <b>CDR_IDE</b>.</p>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;">
-            <label class="btn btn-primary" for="fileInput">Выбрать файл с диска</label>
-            <button class="btn" id="btnFsaOpenDrop">📁 Открыть через FileSystem API</button>
+            <button class="btn btn-primary" id="btnServerPickDrop" style="display:none;">🖥️ Открыть через сервер</button>
+            <label class="btn btn-primary" id="lblDropOpen" for="fileInput">Выбрать файл с диска</label>
             <button class="btn" id="btnPasteDumpDrop">📋 Вставить Base64 / Hex</button>
-            <button class="btn" id="btnServerPickDrop" style="display:none;">🖥️ Открыть через сервер</button>
-            <button class="btn" id="btnDownloadLogQuick">💾 Скачать лог диагностики</button>
           </div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;font-size:12px;color:var(--text-secondary);">
-            <span>Прямой input (без стилей):</span>
-            <input type="file" id="fileInputVisible" autocomplete="off">
-          </div>
-          <div class="drop-status" id="dropStatus">⏳ Ожидание инициализации JavaScript (если надпись не исчезает — скрипт заблокирован политикой браузера)</div>
-          <div class="drop-log-box" id="dropLogPreview">Лог диагностики ещё не инициализирован...</div>
+          <div class="drop-status" id="dropStatus"></div>
         </div>
 
         <div class="table-wrap" id="packetView" style="display:none;">
@@ -678,24 +663,6 @@ mark.hl { background: var(--hl-bg); color: var(--hl-fg); padding: 0 2px; border-
         <code>[Convert]::ToBase64String([IO.File]::ReadAllBytes("dump.pcap")) | Set-Clipboard</code> — и вставить сюда (Ctrl+V):
       </div>
       <textarea class="log-textarea" id="pasteTextarea" placeholder="Вставьте Base64 (напр. 0MOr... или Cg0NCg...) либо Hex-байты (d4 c3 b2 a1 ...)" spellcheck="false"></textarea>
-    </div>
-  </div>
-</div>
-
-<!-- Diagnostic Logs Modal -->
-<div class="modal-backdrop" id="logsModal">
-  <div class="modal">
-    <div class="modal-head">
-      <strong>🐞 Журнал диагностики (PCAP IDE)</strong>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <button class="btn btn-sm btn-primary" id="btnDownloadLog">💾 Скачать лог (.txt)</button>
-        <button class="btn btn-sm" id="btnCopyLog">📋 Копировать</button>
-        <button class="btn btn-sm" id="btnClearLog">Очистить лог</button>
-        <button class="btn btn-sm" id="btnCloseLogsModal">✕ Закрыть</button>
-      </div>
-    </div>
-    <div class="modal-body">
-      <textarea class="log-textarea" id="logTextarea" readonly spellcheck="false"></textarea>
     </div>
   </div>
 </div>
@@ -1978,89 +1945,10 @@ const state = {
   selectedProtos: new Set(),
   selectedPacketId: null,
   customIdFilter: null,
-  rowHeight: 29,
-  logs: []
+  rowHeight: 29
 };
 
 const $ = id => document.getElementById(id);
-
-const _bootT0 = Date.now();
-function logEvent(stage, msg, extra) {
-  const ts = new Date().toISOString();
-  const dt = Date.now() - _bootT0;
-  let line = `[${ts}] (+${dt}ms) [${stage}] ${msg}`;
-  if (extra !== undefined) {
-    try {
-      line += " | " + (typeof extra === "string" ? extra : JSON.stringify(extra));
-    } catch (_) {
-      line += " | " + String(extra);
-    }
-  }
-  state.logs.push(line);
-  if (state.logs.length > 2000) state.logs.shift();
-  const badge = $("badgeLogs");
-  if (badge) badge.textContent = String(state.logs.length);
-  const prev = $("dropLogPreview");
-  if (prev) {
-    prev.textContent = state.logs.slice(-14).join("\n");
-    prev.scrollTop = prev.scrollHeight;
-  }
-  const ta = $("logTextarea");
-  if (ta && $("logsModal") && $("logsModal").classList.contains("open")) {
-    ta.value = state.logs.join("\n");
-    ta.scrollTop = ta.scrollHeight;
-  }
-}
-
-function getFullLogText() {
-  const header = [
-    "=== PCAP IDE DIAGNOSTIC LOG ===",
-    `Time: ${new Date().toISOString()}`,
-    `URL/Origin: ${window.location ? window.location.protocol + "//" + window.location.host + window.location.pathname : "n/a"}`,
-    `UserAgent: ${typeof navigator !== "undefined" ? navigator.userAgent : "n/a"}`,
-    `ReadyState: ${document.readyState}`,
-    `Capabilities: FileReader=${typeof FileReader}, arrayBuffer=${typeof File !== "undefined" && typeof File.prototype.arrayBuffer}, DecompressionStream=${typeof DecompressionStream}, BigInt=${typeof BigInt}, Blob=${typeof Blob}, URL.createObjectURL=${typeof URL !== "undefined" && typeof URL.createObjectURL}`,
-    "===============================",
-    ""
-  ].join("\n");
-  return header + state.logs.join("\n") + "\n";
-}
-
-function downloadLogFile() {
-  logEvent("LOG", "Запрос скачивания лог-файла");
-  const text = getFullLogText();
-  try {
-    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-    a.href = url;
-    a.download = `pcap_ide_debug_${stamp}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 1000);
-    showToast("Лог диагностики сохранён в файл", "ok");
-  } catch (err) {
-    logEvent("ERR", "Не удалось скачать лог через Blob, открываю модальное окно", { message: err && err.message });
-    if ($("logTextarea")) $("logTextarea").value = text;
-    if ($("logsModal")) $("logsModal").classList.add("open");
-    showToast("Скачивание заблокировано — скопируйте лог из окна", "error");
-  }
-}
-
-window.addEventListener("error", e => {
-  logEvent("WINDOW_ERROR", e.message || "Unhandled error", { filename: e.filename, lineno: e.lineno, colno: e.colno, stack: e.error && e.error.stack });
-});
-window.addEventListener("unhandledrejection", e => {
-  const r = e.reason;
-  logEvent("PROMISE_REJECT", r && r.message ? r.message : String(r), { stack: r && r.stack });
-});
-document.addEventListener("securitypolicyviolation", e => {
-  logEvent("CSP_VIOLATION", `Blocked by CSP: ${e.violatedDirective}`, { effectiveDirective: e.effectiveDirective, blockedURI: e.blockedURI, disposition: e.disposition });
-});
-
-logEvent("BOOT", "Скрипт начал выполнение");
 function escapeHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 function highlightMatch(text, query) {
   const safe = escapeHtml(text);
@@ -2089,73 +1977,31 @@ function showToast(msg, type = "info") {
 }
 
 function readFileAsArrayBuffer(file) {
-  logEvent("READ", "Начало чтения файла", {
-    name: file.name,
-    size: file.size,
-    type: file.type,
-    lastModified: file.lastModified,
-    hasArrayBuffer: typeof file.arrayBuffer === "function",
-    hasFileReader: typeof FileReader === "function"
-  });
-
   if (typeof file.arrayBuffer === "function") {
-    logEvent("READ", "Используется file.arrayBuffer()");
-    return file.arrayBuffer().then(buf => {
-      logEvent("READ", "file.arrayBuffer() успешно завершён", { byteLength: buf ? buf.byteLength : null });
-      return buf;
-    }).catch(err => {
-      logEvent("READ_ERR", "file.arrayBuffer() вернул ошибку, пробуем FileReader", { name: err && err.name, message: err && err.message });
-      return readViaFileReader(file);
-    });
+    return file.arrayBuffer().catch(() => readViaFileReader(file));
   }
   return readViaFileReader(file);
 }
 
 function readViaFileReader(file) {
   return new Promise((resolve, reject) => {
-    logEvent("READ", "Используется FileReader.readAsArrayBuffer()");
     const reader = new FileReader();
-    reader.onloadstart = () => logEvent("READ", "FileReader.onloadstart");
-    reader.onprogress = ev => {
-      if (ev.lengthComputable) logEvent("READ", `FileReader.onprogress: ${ev.loaded}/${ev.total}`);
-    };
-    reader.onload = e => {
-      const res = e && e.target ? e.target.result : null;
-      logEvent("READ", "FileReader.onload завершён", { byteLength: res ? res.byteLength : null });
-      resolve(res);
-    };
-    reader.onerror = () => {
-      const err = reader.error || new Error("Ошибка чтения файла (FileReader)");
-      logEvent("READ_ERR", "FileReader.onerror", { name: err.name, message: err.message });
-      reject(err);
-    };
-    reader.onabort = () => {
-      logEvent("READ_ERR", "FileReader.onabort");
-      reject(new Error("Чтение файла прервано"));
-    };
-    try {
-      reader.readAsArrayBuffer(file);
-    } catch (syncErr) {
-      logEvent("READ_ERR", "Исключение при вызове reader.readAsArrayBuffer", { name: syncErr.name, message: syncErr.message });
-      reject(syncErr);
-    }
+    reader.onload = e => resolve(e && e.target ? e.target.result : null);
+    reader.onerror = () => reject(reader.error || new Error("Ошибка чтения файла (FileReader)"));
+    reader.onabort = () => reject(new Error("Чтение файла прервано"));
+    reader.readAsArrayBuffer(file);
   });
 }
 
 async function maybeGunzip(buffer) {
   const u8 = new Uint8Array(buffer);
-  const headHex = Array.from(u8.subarray(0, Math.min(32, u8.length)), b => b.toString(16).padStart(2, "0")).join(" ");
-  logEvent("MAGIC", "Первые байты файла (hex)", { length: u8.length, headHex });
   if (u8.length >= 2 && u8[0] === 0x1F && u8[1] === 0x8B) {
-    logEvent("GUNZIP", "Обнаружен gzip-заголовок 1f 8b");
     if (typeof DecompressionStream === "undefined") {
       throw new Error("Файл сжат в gzip (.gz), но ваш браузер не поддерживает DecompressionStream. Распакуйте файл перед открытием.");
     }
     const ds = new DecompressionStream("gzip");
     const stream = new Blob([buffer]).stream().pipeThrough(ds);
-    const out = await new Response(stream).arrayBuffer();
-    logEvent("GUNZIP", "Распаковка gzip завершена", { outBytes: out.byteLength });
-    return out;
+    return await new Response(stream).arrayBuffer();
   }
   return buffer;
 }
@@ -2167,11 +2013,9 @@ async function loadBufferDirect(buffer, fileName, fileSize) {
     if (!buffer || buffer.byteLength < 24) {
       throw new Error(`Файл пуст или слишком мал (${buffer ? buffer.byteLength : 0} байт).`);
     }
-    logEvent("PARSE", "Запуск parseCaptureBuffer", { byteLength: buffer.byteLength });
     const t0 = performance.now();
     const packets = parseCaptureBuffer(buffer);
     const dt = (performance.now() - t0).toFixed(0);
-    logEvent("PARSE", "parseCaptureBuffer завершён", { packetCount: packets.length, ms: dt });
 
     state.allPackets = packets;
     state.customIdFilter = null;
@@ -2206,11 +2050,9 @@ async function loadBufferDirect(buffer, fileName, fileSize) {
     renderReassemblyTab();
     renderStatsTab();
     if (state.selectedPacketId) selectPacket(state.selectedPacketId);
-    logEvent("DONE", `Дамп "${fileName}" успешно загружен и отображён`);
     showToast(`Загружено пакетов: ${packets.length.toLocaleString()} (${dt} мс)`, "ok");
   } catch (err) {
     const msg = "Ошибка загрузки дампа: " + (err && err.message ? err.message : String(err));
-    logEvent("LOAD_ERR", msg, { name: err && err.name, stack: err && err.stack });
     if (statusEl) { statusEl.className = "drop-status err"; statusEl.textContent = msg; }
     $("headerMeta").innerHTML = `<span class="meta-pill" style="color:var(--err);">❌ ${escapeHtml(msg)}</span>`;
     showToast(msg, "error");
@@ -2218,11 +2060,7 @@ async function loadBufferDirect(buffer, fileName, fileSize) {
 }
 
 async function loadFile(file) {
-  if (!file) {
-    logEvent("LOAD_WARN", "loadFile вызван с пустым file");
-    return;
-  }
-  logEvent("LOAD", `Старт loadFile("${file.name}")`, { size: file.size, type: file.type });
+  if (!file) return;
   const statusEl = $("dropStatus");
   if (statusEl) { statusEl.className = "drop-status"; statusEl.textContent = `⏳ Чтение "${file.name}" (${(file.size / 1024).toFixed(1)} КБ)...`; }
   $("headerMeta").innerHTML = `<span class="meta-pill">⏳ Чтение ${escapeHtml(file.name)}...</span>`;
@@ -2230,11 +2068,10 @@ async function loadFile(file) {
   try {
     await new Promise(r => setTimeout(r, 15));
     const buffer = await readFileAsArrayBuffer(file);
-    if (!buffer) throw new Error("Браузер вернул пустой ArrayBuffer (null/undefined).");
+    if (!buffer) throw new Error("Браузер вернул пустой ArrayBuffer.");
     await loadBufferDirect(buffer, file.name, file.size);
   } catch (err) {
     const msg = "Ошибка чтения файла: " + (err && err.message ? err.message : String(err));
-    logEvent("LOAD_ERR", msg, { name: err && err.name, stack: err && err.stack });
     if (statusEl) { statusEl.className = "drop-status err"; statusEl.textContent = msg; }
     showToast(msg, "error");
   } finally {
@@ -2767,12 +2604,6 @@ function clearAllMemory(notify = true) {
 }
 
 function initApp() {
-  logEvent("INIT", "Запуск initApp()", { readyState: document.readyState, protocol: window.location.protocol });
-  if ($("dropStatus")) {
-    $("dropStatus").className = "drop-status";
-    $("dropStatus").textContent = "✅ Скрипт активен. Выберите файл дампа или перетащите его в окно.";
-  }
-
   if (window.location.search || window.location.hash) {
     try { window.history.replaceState(null, "", window.location.pathname); } catch (_) {}
   }
@@ -2782,75 +2613,10 @@ function initApp() {
   window.addEventListener("pageshow", e => { if (e.persisted) clearAllMemory(false); });
 
   const fileEl = $("fileInput");
-  const fileVisEl = $("fileInputVisible");
-  let waitingPickerCheck = false;
-
-  function bindFileInput(el, label) {
-    if (!el) return;
-    el.addEventListener("click", () => {
-      waitingPickerCheck = true;
-      logEvent("UI", `Клик по ${label} (открытие диалога выбора файла)`);
-    });
-    el.addEventListener("input", e => {
-      const files = e && e.target && e.target.files ? e.target.files : [];
-      logEvent("UI", `Событие input на ${label}`, { filesCount: files.length });
-    });
-    el.addEventListener("change", e => {
-      waitingPickerCheck = false;
-      const files = e && e.target && e.target.files ? e.target.files : [];
-      logEvent("UI", `Событие change на ${label}`, {
-        filesCount: files.length,
-        firstFile: files[0] ? { name: files[0].name, size: files[0].size, type: files[0].type } : null
-      });
-      if (files[0]) loadFile(files[0]);
-      else logEvent("UI_WARN", `Событие change на ${label} сработало, но files[0] отсутствует`);
-    });
-  }
-  bindFileInput(fileEl, "#fileInput");
-  bindFileInput(fileVisEl, "#fileInputVisible");
-
-  window.addEventListener("blur", () => {
-    logEvent("WIN", "window.blur (фокус ушёл из окна, возможно открыт системный диалог)");
+  fileEl.addEventListener("change", e => {
+    const files = e && e.target && e.target.files ? e.target.files : [];
+    if (files[0]) loadFile(files[0]);
   });
-  window.addEventListener("focus", () => {
-    const c1 = fileEl && fileEl.files ? fileEl.files.length : -1;
-    const c2 = fileVisEl && fileVisEl.files ? fileVisEl.files.length : -1;
-    logEvent("WIN", "window.focus", { waitingPickerCheck, fileInputFiles: c1, visibleInputFiles: c2 });
-    if (waitingPickerCheck) {
-      setTimeout(() => {
-        waitingPickerCheck = false;
-        const f = (fileEl && fileEl.files && fileEl.files[0]) || (fileVisEl && fileVisEl.files && fileVisEl.files[0]);
-        logEvent("POLL", "Проверка files после закрытия диалога (150ms)", {
-          fileInputFiles: fileEl && fileEl.files ? fileEl.files.length : -1,
-          visibleInputFiles: fileVisEl && fileVisEl.files ? fileVisEl.files.length : -1,
-          foundFile: f ? f.name : null
-        });
-        if (f && !state.allPackets.length) loadFile(f);
-      }, 150);
-    }
-  });
-
-  async function openViaFileSystemApi() {
-    logEvent("FSA", "Клик по FileSystem API", { hasShowOpenFilePicker: typeof window.showOpenFilePicker === "function" });
-    if (typeof window.showOpenFilePicker !== "function") {
-      showToast("window.showOpenFilePicker не поддерживается в этом контексте", "error");
-      return;
-    }
-    try {
-      const handles = await window.showOpenFilePicker({ multiple: false });
-      logEvent("FSA", "showOpenFilePicker вернул handles", { count: handles ? handles.length : 0 });
-      if (handles && handles[0]) {
-        const file = await handles[0].getFile();
-        logEvent("FSA", "handle.getFile() получен", { name: file.name, size: file.size, type: file.type });
-        await loadFile(file);
-      }
-    } catch (err) {
-      logEvent("FSA_ERR", "Ошибка showOpenFilePicker", { name: err && err.name, message: err && err.message });
-      if (!err || err.name !== "AbortError") showToast("FileSystem API ошибка: " + (err && err.message ? err.message : err), "error");
-    }
-  }
-  if ($("btnFsaOpen")) $("btnFsaOpen").addEventListener("click", openViaFileSystemApi);
-  if ($("btnFsaOpenDrop")) $("btnFsaOpenDrop").addEventListener("click", openViaFileSystemApi);
 
   // Paste Base64 / Hex modal
   const openPasteModal = () => $("pasteModal").classList.add("open");
@@ -2867,38 +2633,36 @@ function initApp() {
       if (/^[0-9a-fA-F]+$/.test(cleanedHex) && cleanedHex.length >= 48 && cleanedHex.length % 2 === 0) {
         bytes = new Uint8Array(cleanedHex.length / 2);
         for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(cleanedHex.substr(i * 2, 2), 16);
-        logEvent("PASTE", "Декодирован Hex дамп", { byteLength: bytes.length });
       } else {
         const b64 = rawText.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
         const binStr = atob(b64);
         bytes = new Uint8Array(binStr.length);
         for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-        logEvent("PASTE", "Декодирован Base64 дамп", { byteLength: bytes.length });
       }
       $("pasteModal").classList.remove("open");
       await loadBufferDirect(bytes.buffer, "pasted_dump.pcap", bytes.length);
     } catch (err) {
-      logEvent("PASTE_ERR", "Ошибка декодирования Base64/Hex", { message: err && err.message });
       showToast("Неверный формат Base64 или Hex: " + err.message, "error");
     }
   });
 
-  // Local Python server picker (only when served from 127.0.0.1 / localhost)
+  // Local server picker (only when served from 127.0.0.1 / localhost)
   const isLocalSrv = (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") && window.location.protocol.startsWith("http");
   if (isLocalSrv) {
     if ($("btnServerPick")) $("btnServerPick").style.display = "inline-flex";
     if ($("btnServerPickDrop")) $("btnServerPickDrop").style.display = "inline-flex";
+    if ($("lblHeaderOpen")) $("lblHeaderOpen").classList.remove("btn-primary");
+    if ($("lblDropOpen")) $("lblDropOpen").classList.remove("btn-primary");
+
     const pickViaServer = async () => {
       try {
-        logEvent("SRV", "Запрос /api/pick-file");
         const res = await fetch("/api/pick-file", { cache: "no-store" });
-        if (res.status === 204) { logEvent("SRV", "Выбор файла отменён"); return; }
+        if (res.status === 204) return;
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const fname = decodeURIComponent(res.headers.get("X-File-Name") || "dump.pcap");
+        const fname = decodeURIComponent(res.headers.get("X-File-Name") || "dump");
         const ab = await res.arrayBuffer();
         await loadBufferDirect(ab, fname, ab.byteLength);
       } catch (err) {
-        logEvent("SRV_ERR", "Ошибка /api/pick-file", { message: err && err.message });
         showToast("Ошибка локального сервера: " + err.message, "error");
       }
     };
@@ -2906,60 +2670,24 @@ function initApp() {
     if ($("btnServerPickDrop")) $("btnServerPickDrop").addEventListener("click", pickViaServer);
     fetch("/api/initial-file", { cache: "no-store" }).then(async res => {
       if (res.status === 200) {
-        const fname = decodeURIComponent(res.headers.get("X-File-Name") || "dump.pcap");
+        const fname = decodeURIComponent(res.headers.get("X-File-Name") || "dump");
         const ab = await res.arrayBuffer();
         await loadBufferDirect(ab, fname, ab.byteLength);
       }
     }).catch(() => {});
   }
 
-  window.addEventListener("dragenter", e => {
-    e.preventDefault();
-    logEvent("UI", "Событие dragenter", { types: e.dataTransfer ? Array.from(e.dataTransfer.types || []) : [] });
-  });
   window.addEventListener("dragover", e => { e.preventDefault(); $("dropzone").classList.add("dragover"); });
   window.addEventListener("dragleave", e => { if (!e.relatedTarget) $("dropzone").classList.remove("dragover"); });
   window.addEventListener("drop", e => {
     e.preventDefault();
     $("dropzone").classList.remove("dragover");
     const files = e && e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files : [];
-    const items = e && e.dataTransfer && e.dataTransfer.items ? Array.from(e.dataTransfer.items).map(it => ({ kind: it.kind, type: it.type })) : [];
-    logEvent("UI", "Событие drop на window", {
-      filesCount: files.length,
-      items,
-      firstFile: files[0] ? { name: files[0].name, size: files[0].size, type: files[0].type } : null
-    });
     if (files[0]) loadFile(files[0]);
     else if (e.dataTransfer && e.dataTransfer.items && e.dataTransfer.items[0] && typeof e.dataTransfer.items[0].getAsFile === "function") {
       const f = e.dataTransfer.items[0].getAsFile();
-      logEvent("UI", "Попытка dataTransfer.items[0].getAsFile()", { name: f ? f.name : null });
       if (f) loadFile(f);
     }
-  });
-
-  $("btnLogsModal").addEventListener("click", () => {
-    $("logTextarea").value = getFullLogText();
-    $("logsModal").classList.add("open");
-    $("logTextarea").scrollTop = $("logTextarea").scrollHeight;
-  });
-  $("btnCloseLogsModal").addEventListener("click", () => $("logsModal").classList.remove("open"));
-  $("logsModal").addEventListener("click", e => { if (e.target === $("logsModal")) $("logsModal").classList.remove("open"); });
-  $("btnDownloadLog").addEventListener("click", downloadLogFile);
-  $("btnDownloadLogQuick").addEventListener("click", downloadLogFile);
-  $("btnCopyLog").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(getFullLogText());
-      showToast("Лог скопирован в буфер обмена", "ok");
-    } catch (_) {
-      $("logTextarea").select();
-      try { document.execCommand("copy"); showToast("Лог скопирован", "ok"); }
-      catch (err) { showToast("Не удалось скопировать: выделите текст вручную", "error"); }
-    }
-  });
-  $("btnClearLog").addEventListener("click", () => {
-    state.logs = [];
-    logEvent("LOG", "Журнал очищен пользователем");
-    $("logTextarea").value = getFullLogText();
   });
 
   $("pktViewport").addEventListener("scroll", renderVisibleRows);

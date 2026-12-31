@@ -3,7 +3,7 @@
 Works with Python 3 standard library only (no pip/FastAPI required).
 Bypasses corporate browser file:// and <input type="file"> DLP restrictions
 by serving PCAP_IDE.html on http://127.0.0.1:8766 and providing /api/pick-file
-via native Python tkinter filedialog.
+via native Python tkinter filedialog. Supports dump files without extensions.
 """
 
 import http.server
@@ -19,6 +19,7 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 PORT = 8766
+INITIAL_FILE_PATH = None
 
 
 def pick_file_dialog() -> str:
@@ -29,10 +30,10 @@ def pick_file_dialog() -> str:
     root.withdraw()
     root.attributes("-topmost", True)
     path = filedialog.askopenfilename(
-        title="Выберите дамп (.pcap, .pcapng, .cap)",
+        title="Выберите дамп (.pcap, .pcapng, .cap или без расширения)",
         filetypes=[
-            ("Network Captures", "*.pcap *.pcapng *.cap *.gz *.dmp"),
-            ("All files", "*.*"),
+            ("Все файлы (вкл. без расширения)", "*.*"),
+            ("Сетевые дампы", "*.pcap *.pcapng *.cap *.gz *.dmp"),
         ],
     )
     root.destroy()
@@ -50,6 +51,7 @@ class PcapIdeHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
 
     def do_GET(self):
+        global INITIAL_FILE_PATH
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path in ("/", "/index.html", "/PCAP_IDE.html"):
             html_path = BASE_DIR / "PCAP_IDE.html"
@@ -69,6 +71,18 @@ class PcapIdeHandler(http.server.BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/initial-file":
+            if INITIAL_FILE_PATH is not None and INITIAL_FILE_PATH.is_file():
+                p = INITIAL_FILE_PATH
+                INITIAL_FILE_PATH = None
+                raw = p.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("X-File-Name", urllib.parse.quote(p.name))
+                self._send_security_headers()
+                self.end_headers()
+                self.wfile.write(raw)
+                return
             self.send_response(204)
             self._send_security_headers()
             self.end_headers()
@@ -122,7 +136,16 @@ def launch_browser():
 
 
 if __name__ == "__main__":
-    if "--no-browser" not in sys.argv:
+    no_browser = False
+    for arg in sys.argv[1:]:
+        if arg == "--no-browser":
+            no_browser = True
+        else:
+            cand = Path(arg)
+            if cand.is_file():
+                INITIAL_FILE_PATH = cand.resolve()
+
+    if not no_browser:
         threading.Thread(target=launch_browser, daemon=True).start()
     print(f"PCAP IDE running at http://127.0.0.1:{PORT}/PCAP_IDE.html (Ctrl+C to stop)")
     with socketserver.TCPServer(("127.0.0.1", PORT), PcapIdeHandler) as httpd:
