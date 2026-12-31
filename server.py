@@ -17,9 +17,16 @@ import urllib.parse
 import webbrowser
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent
+if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+    BASE_DIR = Path(sys._MEIPASS)
+else:
+    BASE_DIR = Path(__file__).resolve().parent
 PORT = 8766
 INITIAL_FILE_PATH = None
+
+
+class ReusableTCPServer(socketserver.TCPServer):
+    allow_reuse_address = True
 
 
 def pick_file_dialog() -> str:
@@ -117,8 +124,8 @@ class PcapIdeHandler(http.server.BaseHTTPRequestHandler):
         self.send_error(404, "Not found")
 
 
-def launch_browser():
-    url = f"http://127.0.0.1:{PORT}/PCAP_IDE.html"
+def launch_browser(port: int):
+    url = f"http://127.0.0.1:{port}/PCAP_IDE.html"
     time.sleep(0.6)
     edge_paths = [
         os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
@@ -145,10 +152,16 @@ if __name__ == "__main__":
             if cand.is_file():
                 INITIAL_FILE_PATH = cand.resolve()
 
+    try:
+        httpd = ReusableTCPServer(("127.0.0.1", PORT), PcapIdeHandler)
+    except OSError:
+        httpd = ReusableTCPServer(("127.0.0.1", 0), PcapIdeHandler)
+
+    actual_port = httpd.server_address[1]
     if not no_browser:
-        threading.Thread(target=launch_browser, daemon=True).start()
-    print(f"PCAP IDE running at http://127.0.0.1:{PORT}/PCAP_IDE.html (Ctrl+C to stop)")
-    with socketserver.TCPServer(("127.0.0.1", PORT), PcapIdeHandler) as httpd:
+        threading.Thread(target=launch_browser, args=(actual_port,), daemon=True).start()
+    print(f"PCAP IDE running at http://127.0.0.1:{actual_port}/PCAP_IDE.html (Ctrl+C or close window to stop)")
+    with httpd:
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

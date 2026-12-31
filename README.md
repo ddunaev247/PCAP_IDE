@@ -59,9 +59,9 @@
 
 ## Быстрый старт
 
-1. **Автономное Java Desktop-приложение (без браузера, обходит любые ограничения Chrome/DLP):**
-   - Запустите [`run_desktop.bat`](run_desktop.bat) (скомпилирует и откроет оконное приложение на Java Swing — поддерживается Drag & Drop и перетаскивание дампа прямо на `.bat` файл).
-   - Либо соберите единый [`PCAP_IDE.jar`](build_jar.bat) через `build_jar.bat` и открывайте двойным кликом.
-   - Исходники: [`java/PcapIdeDesktop.java`](java/PcapIdeDesktop.java), [`java/CaptureParser.java`](java/CaptureParser.java), [`java/SmscAnalyzer.java`](java/SmscAnalyzer.java), [`java/ErrorDictionary.java`](java/ErrorDictionary.java).
+1. **Готовые `.jar` файлы (достаточно JRE 8+, скачайте из [GitHub Releases](https://github.com/ddunaev247/PCAP_IDE/releases)):**
+   - **`PCAP_IDE_Desktop.jar`** — десктопное приложение на Java Swing (вообще без браузера, двойной клик или Drag & Drop).
+   - **`PCAP_IDE_Web.jar`** — автономный `.jar` со встроенным `PCAP_IDE.html` (поднимает `127.0.0.1` и открывает браузер с кнопкой **«🖥️ Через сервер»**).
+   - Для локальной сборки из исходников (при наличии JDK): [`run_desktop.bat`](run_desktop.bat) / [`build_jar.bat`](build_jar.bat).
 2. **Онлайн-версия (GitHub Pages):** `https://ddunaev247.github.io/PCAP_IDE/`
-3. **Однофайловая HTML-версия:** [`PCAP_IDE.html`](PCAP_IDE.html) (или через [`run_java.bat`](run_java.bat) / [`run.bat`](run.bat)).
+3. **Однофайловая HTML-версия, Python-сервер и сборка `.exe`:** [`PCAP_IDE.html`](PCAP_IDE.html), [`run.bat`](run.bat) / [`server.py`](server.py), либо сборка автономного `PCAP_IDE.exe` через [`build_exe.bat`](build_exe.bat) (`PyInstaller`).

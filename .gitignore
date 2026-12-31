@@ -3,7 +3,14 @@
 *.cap
 *.dmp
 *.class
+*.spec
+.venv/
+build/
+dist/
 java/out/
+java/out_desktop/
+java/out_web/
 .DS_Store
 Thumbs.db
+
 
