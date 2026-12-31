@@ -1,16 +1,13 @@
 @echo off
-chcp 65001 > nul
 cd /d "%~dp0"
-echo Сборка PCAP_IDE.jar...
-mkdir "%~dp0java\out" 2>nul
-javac -encoding UTF-8 -d "%~dp0java\out" "%~dp0java\ErrorDictionary.java" "%~dp0java\CaptureParser.java" "%~dp0java\SmscAnalyzer.java" "%~dp0java\PcapIdeDesktop.java"
-if %errorlevel% neq 0 (
-  echo Ошибка компиляции! Нужен JDK ^(javac^).
+echo Building PCAP_IDE.jar...
+if not exist "java\out" mkdir "java\out"
+javac -encoding UTF-8 -d "java\out" "java\ErrorDictionary.java" "java\CaptureParser.java" "java\SmscAnalyzer.java" "java\PcapIdeDesktop.java"
+if errorlevel 1 (
+  echo Compilation failed. JDK ^(javac^) is required.
   pause
   exit /b 1
 )
-jar cfe "%~dp0PCAP_IDE.jar" PcapIdeDesktop -C "%~dp0java\out" .
-if %errorlevel% equ 0 (
-  echo Готово! Запускайте PCAP_IDE.jar двойным кликом.
-)
+jar cfe "PCAP_IDE.jar" PcapIdeDesktop -C "java\out" .
+if %errorlevel% equ 0 echo Done: PCAP_IDE.jar
 pause

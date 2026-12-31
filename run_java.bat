@@ -1,22 +1,18 @@
 @echo off
-chcp 65001 > nul
-title PCAP IDE (Java Client)
+title PCAP IDE - Java Bridge
 cd /d "%~dp0"
-echo ========================================================
-echo   Запуск PCAP IDE через Java...
-echo ========================================================
 
 where javac >nul 2>nul
 if %errorlevel% equ 0 (
-  mkdir "%~dp0java\out" 2>nul
-  javac -encoding UTF-8 -d "%~dp0java\out" "%~dp0java\PcapIdeApp.java"
-  if %errorlevel% neq 0 (
-    echo Ошибка компиляции Java.
+  if not exist "java\out" mkdir "java\out"
+  javac -encoding UTF-8 -d "java\out" "java\PcapIdeApp.java"
+  if errorlevel 1 (
+    echo Compilation failed.
     pause
     exit /b 1
   )
-  java -cp "%~dp0java\out" PcapIdeApp %1
+  java -cp "java\out" PcapIdeApp %1
 ) else (
-  java "%~dp0java\PcapIdeApp.java" %1
+  java "java\PcapIdeApp.java" %1
 )
 pause
